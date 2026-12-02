@@ -21,13 +21,15 @@
     }
     .app-shell {
       height: 100dvh;
+      width: 100%;
+      max-width: 680px;
       display: flex;
       flex-direction: column;
-      max-width: 680px;
       margin: 0 auto;
       background: #ffffff;
       box-shadow: 0 0 30px rgba(15, 23, 42, 0.06);
       position: relative;
+      overflow-x: hidden;
     }
     @keyframes popUp {
       from { opacity: 0; transform: translateY(10px) scale(0.92); }
@@ -446,7 +448,7 @@
     /* ============================================================
        1. 상수 및 유틸리티
     ============================================================ */
-    const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbzU0q1RQCU598ARDJGE9NV785-cMZl4trjD-Lxe8w4kJ7GSKC8S0WIzYfrQREsBsJK2RQ/exec'; // 기본 동기화 서버 URL이 있으면 여기에 입력
+    const DEFAULT_SYNC_URL = ''; // 기본 동기화 서버 URL이 있으면 여기에 입력
     const POLL_INTERVAL_MS = 2500;
     const CHOSUNG = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
     const LEVEL_LABELS = { 0: '초급', 1: '중급', 2: '고급' };
@@ -686,18 +688,35 @@
         const metaRes = await fetch('./data/meta.json');
         if (!metaRes.ok) throw new Error('No local data');
         const meta = await metaRes.json();
-        const [vocabRes, ansRes, vecRes, normRes] = await Promise.all([
+        const chunkCount = meta.vectorChunks || 0;
+        const vecFetches = chunkCount > 0
+          ? Array.from({ length: chunkCount }, (_, i) => fetch(`./data/vectors_${i}.bin`))
+          : [fetch('./data/vectors.bin')];
+
+        const [vocabRes, ansRes, normRes, ...vecResList] = await Promise.all([
           fetch('./data/vocab.json'),
           fetch('./data/answers.json'),
-          fetch('./data/vectors.bin'),
-          fetch('./data/norms.bin')
+          fetch('./data/norms.bin'),
+          ...vecFetches
         ]);
-        if (!vocabRes.ok || !ansRes.ok || !vecRes.ok || !normRes.ok) throw new Error('Incomplete');
+        if (!vocabRes.ok || !ansRes.ok || !normRes.ok || vecResList.some(r => !r.ok)) {
+          throw new Error('Incomplete');
+        }
 
         state.vocab = await vocabRes.json();
         const rawAnswers = await ansRes.json();
-        state.vectors = new Int8Array(await vecRes.arrayBuffer());
         state.norms = new Float32Array(await normRes.arrayBuffer());
+
+        // 분할된 벡터 청크들을 하나의 Int8Array로 병합
+        const vecBuffers = await Promise.all(vecResList.map(r => r.arrayBuffer()));
+        const totalBytes = vecBuffers.reduce((acc, b) => acc + b.byteLength, 0);
+        const merged = new Int8Array(totalBytes);
+        let byteOffset = 0;
+        for (const buf of vecBuffers) {
+          merged.set(new Int8Array(buf), byteOffset);
+          byteOffset += buf.byteLength;
+        }
+        state.vectors = merged;
         state.dim = meta.dim || 300;
         state.wordToIdx = new Map();
         for (let i = 0; i < state.vocab.length; i++) state.wordToIdx.set(state.vocab[i], i);
@@ -927,9 +946,31 @@
     function getWordScore(word) {
       if (word === state.currentAnswer.word) return { valid: true, score: 100.0, rank: 0, isAnswer: true };
       if (state.isRealData) {
-        const idx = state.wordToIdx.get(word);
+        let matchedWord = word;
+        let idx = state.wordToIdx.get(matchedWord);
+        // 사전에 바로 없을 때: 흔한 활용형(~하네/~해요/~해서/~한 -> ~하다) 및 조사 제거 보정
+        if (idx === undefined && word.length >= 2) {
+          const candidates = [];
+          const verbEnds = ['하네', '해요', '해서', '하고', '하니', '하면', '하는', '했다', '했어', '한', '해'];
+          for (const end of verbEnds) {
+            if (word.endsWith(end) && word.length > end.length) {
+              candidates.push(word.slice(0, -end.length) + '하다');
+              candidates.push(word.slice(0, -end.length));
+            }
+          }
+          const josaEnds = ['에서', '으로', '부터', '까지', '처럼', '은', '는', '이', '가', '을', '를', '에', '도', '만', '와', '과'];
+          for (const j of josaEnds) {
+            if (word.endsWith(j) && word.length > j.length) {
+              candidates.push(word.slice(0, -j.length));
+            }
+          }
+          for (const c of candidates) {
+            const ci = state.wordToIdx.get(c);
+            if (ci !== undefined) { idx = ci; matchedWord = c; break; }
+          }
+        }
         if (idx === undefined) return { valid: false };
-        return { valid: true, score: state.currentSims[idx], rank: state.currentRanks.get(word) || null, isAnswer: false };
+        return { valid: true, score: state.currentSims[idx], rank: state.currentRanks.get(matchedWord) || null, isAnswer: false };
       } else {
         if (!/^[가-힣]{1,8}$/.test(word)) return { valid: false };
         const known = state.currentAnswer.demoSims[word];
