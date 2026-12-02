@@ -533,7 +533,7 @@
     /* ============================================================
        1. 상수 및 유틸리티
     ============================================================ */
-    const DEFAULT_SYNC_URL = ''; // 기본 동기화 서버 URL이 있으면 여기에 입력
+    const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbzU0q1RQCU598ARDJGE9NV785-cMZl4trjD-Lxe8w4kJ7GSKC8S0WIzYfrQREsBsJK2RQ/exec'; // 기본 동기화 서버 URL이 있으면 여기에 입력
     const ADMIN_IDS = ['종호띠', 'admin']; // 관리자 권한 아이디 목록
     const POLL_INTERVAL_MS = 2500;
     const CHOSUNG = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
@@ -912,7 +912,8 @@
         }
         const data = await res.json();
         state.syncOk = true;
-        document.getElementById('syncStatusText').textContent = `정상 연결됨 (방 #${data.roundNum || 1} · 마지막 동기화 ${new Date().toLocaleTimeString()})`;
+        document.getElementById('syncStatusText').textContent = `정상 연결됨 (서버 방 #${data.roundNum || 1} · ${new Date().toLocaleTimeString()})`;
+        resetTickerNormal();
 
         // 서버에 아직 진행 중인 단어가 전혀 없을 때만 최초 방 개설 (기존 방 덮어쓰기 절대 금지!)
         if (!data.answerWord) {
@@ -1504,12 +1505,16 @@
       badge.textContent = state.mode === 'multi' ? 'LIVE' : 'SOLO';
       badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-500 text-white';
       cd.classList.add('hidden');
-      if (state.mode === 'multi' && state.multiRecords.length > 0) {
+      if (state.mode === 'multi' && !state.syncUrl) {
+        badge.textContent = '미연결';
+        badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white';
+        text.textContent = '⚠️ 서버 URL 미설정! ☰ 메뉴 → 🌐 서버 동기화에 Apps Script 주소를 넣어주세요.';
+      } else if (state.mode === 'multi' && state.multiRecords.length > 0) {
         const last = state.multiRecords[state.multiRecords.length - 1];
-        text.textContent = `직전 정답자: ${last.winner}님 [${last.word}] · ROUND #${state.roundNum}`;
+        text.textContent = `서버 방 #${state.roundNum} · 직전 정답: ${last.winner}님 [${last.word}]`;
       } else {
         text.textContent = state.mode === 'multi'
-          ? `상시 공용 방 ROUND #${state.roundNum} · 5단어마다 '힌트' 입력 가능`
+          ? `서버 공용 방 ROUND #${state.roundNum} · 5단어마다 '힌트' 입력 가능`
           : `ROUND #${state.roundNum} · 단어를 입력해 정답을 맞혀보세요!`;
       }
     }
@@ -2310,8 +2315,12 @@
         state.syncUrl = document.getElementById('syncUrlInput').value.trim();
         safeSet('deepmantle_sync_url', state.syncUrl);
         startSyncPolling();
+        if (state.syncUrl && state.mode === 'multi') {
+          syncFromServerOnce(true);
+        }
+        resetTickerNormal();
         document.getElementById('syncModal').classList.add('hidden');
-        showToast(state.syncUrl ? '서버 동기화(2.5초 폴링)가 연결되었습니다!' : '로컬 동기화 모드로 전환되었습니다.');
+        showToast(state.syncUrl ? '서버 동기화 연결 시도 중...' : '로컬 동기화 모드로 전환되었습니다.');
       });
       document.getElementById('btnClearSync').addEventListener('click', () => {
         state.syncUrl = '';
