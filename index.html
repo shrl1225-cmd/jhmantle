@@ -665,6 +665,13 @@
             registerPassVote(msg.voter, false);
           } else if (msg.type === 'multi_record' && msg.record) {
             addMultiRecord(msg.record, false);
+          } else if (msg.type === 'hint' && msg.roundNum === state.roundNum) {
+            applySharedHints(msg.hints, msg.by);
+          } else if (msg.type === 'boost_used' && msg.roundNum === state.roundNum) {
+            if (typeof msg.count === 'number' && msg.count > state.multiBoostUsed) {
+              state.multiBoostUsed = msg.count;
+              renderMultiBoostChip();
+            }
           }
         };
       }
@@ -750,6 +757,13 @@
             data.passVoters.forEach(v => {
               if (!state.passVoters.has(v)) registerPassVote(v, false);
             });
+          }
+          if (data.hints) {
+            applySharedHints(data.hints, data.hints.lastBy || null);
+          }
+          if (typeof data.multiBoostUsed === 'number' && data.multiBoostUsed > state.multiBoostUsed) {
+            state.multiBoostUsed = data.multiBoostUsed;
+            renderMultiBoostChip();
           }
           if (Array.isArray(data.multiRecords)) {
             state.multiRecords = data.multiRecords;
@@ -1243,6 +1257,8 @@
       if (!pickedWord) return showToast('더 이상 공개할 대표단어가 없어요!');
 
       state.multiBoostUsed += 1;
+      if (state.channel) state.channel.postMessage({ type: 'boost_used', roundNum: state.roundNum, count: state.multiBoostUsed });
+      pushToSyncServer({ type: 'boost_used', roundNum: state.roundNum, count: state.multiBoostUsed });
       playTone(659, 0.1, 'triangle', 0.09, 0);
       playTone(987, 0.15, 'triangle', 0.09, 0.08);
       submitWord(pickedWord, '🤝 협동힌트', false, true);
@@ -1273,6 +1289,36 @@
       document.getElementById('leftMenuIcon').textContent = state.leftMenuOpen ? '✕' : '☰';
     }
 
+    function applySharedHints(hints, byName) {
+      if (!hints) return;
+      let changed = false;
+      if (hints.length && !state.unlockedLength) { state.unlockedLength = true; changed = true; }
+      if (hints.chosung && !state.unlockedChosung) { state.unlockedChosung = true; changed = true; }
+      if (typeof hints.defCount === 'number' && hints.defCount > state.defHintCount) {
+        state.defHintCount = Math.min(MAX_DEF_HINTS, hints.defCount);
+        changed = true;
+      }
+      if (changed) {
+        renderHintsUI();
+        if (byName) showToast(`💡 ${byName}님이 새 힌트를 방 전체에 공유했어요!`);
+      }
+    }
+
+    function syncHintsToRoom() {
+      if (state.mode !== 'multi') return;
+      const myName = state.user.loggedIn ? state.user.id : '게스트';
+      const hints = {
+        length: state.unlockedLength,
+        chosung: state.unlockedChosung,
+        defCount: state.defHintCount,
+        lastBy: myName
+      };
+      if (state.channel) {
+        state.channel.postMessage({ type: 'hint', roundNum: state.roundNum, hints, by: myName });
+      }
+      pushToSyncServer({ type: 'hint', roundNum: state.roundNum, hints, by: myName });
+    }
+
     function buyHint(type, cost, label) {
       if (state.roundLocked) return;
       const req = HINT_UNLOCK_RANK[type];
@@ -1291,6 +1337,7 @@
 
       setCoinMenu('closed');
       renderHintsUI();
+      syncHintsToRoom();
       showToast(type === 'def' ? `💡 뜻 힌트 ${state.defHintCount}/5 공개!` : `${label} 공개!`);
     }
 
@@ -1345,6 +1392,7 @@
           playTone(880, 0.15, 'triangle', 0.1, 0);
           title.textContent = outcome === 'length' ? '📏 글자 수 당첨!' : outcome === 'def' ? `💡 뜻 ${state.defHintCount}/5 당첨!` : '🔥 8% 초성 당첨!';
           sub.textContent = '상단에 힌트가 공개되었습니다!';
+          syncHintsToRoom();
           showToast(title.textContent);
         }
         renderHintsUI();
