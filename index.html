@@ -61,8 +61,8 @@
     .guess-scroll::-webkit-scrollbar { width: 5px; }
     .guess-scroll::-webkit-scrollbar-track { background: transparent; }
     .guess-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
-    @media (max-width: 640px) {
-      #roastPopup { display: none !important; }
+    .app-shell.compact-ui #roastPopup {
+      display: none !important;
     }
     .app-shell.keyboard-open #leftMenuWrap,
     .app-shell.keyboard-open #centerOnlineWrap,
@@ -100,7 +100,9 @@
           <span id="dataSourceDot" class="w-2 h-2 rounded-full bg-amber-400 shrink-0" title="체험 모드 (GitHub data/ 연결 시 실전 자동 전환)"></span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-
+          <button id="btnToggleCompactUI" type="button" class="px-2 py-1 rounded-lg text-[11px] font-extrabold border border-slate-200 bg-slate-50 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 transition-colors">
+            UI 작게
+          </button>
           <button id="btnPassRound" type="button" class="px-2.5 py-1 rounded-lg text-xs font-extrabold border border-slate-200 text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition-colors">
             패스
           </button>
@@ -837,6 +839,12 @@
       onlineUsers: {},     // { name: { lastSeen, lastWord, lastScore } }
 
       // 플로팅 UI 상태
+      compactUI: (() => {
+        const saved = safeGet('deepmantle_compact_ui', null);
+        if (saved === 'compact') return true;
+        if (saved === 'wide') return false;
+        return window.innerWidth <= 640;
+      })(),
       leftMenuOpen: false,
       coinMenuState: 'closed', // 'closed' | 'main' | 'specific'
       onlinePanelOpen: false,
@@ -2272,7 +2280,21 @@
     }
 
     function isMobileCompactView() {
-      return window.innerWidth <= 640;
+      return !!state.compactUI;
+    }
+
+    function applyCompactUIState() {
+      const appShell = document.querySelector('.app-shell');
+      if (appShell) appShell.classList.toggle('compact-ui', !!state.compactUI);
+      const btn = document.getElementById('btnToggleCompactUI');
+      if (btn) {
+        btn.textContent = state.compactUI ? 'UI 크게' : 'UI 작게';
+        btn.title = state.compactUI ? '데스크톱 1열 큰 화면으로 전환' : '모바일 2열 압축 화면으로 전환';
+      }
+      renderGuessList();
+      if (!state.compactUI) {
+        applyLastGuessBarTheme(null);
+      }
     }
 
     function applyLastGuessBarTheme(theme) {
@@ -2956,33 +2978,39 @@
       bindEvents();
       renderCoinAndFabUI();
 
-      // 모바일 가상 키보드 높이 연동 (visualViewport) + 화면 폭 변경 시 2열/1열 자동 전환
+      // 우상단 UI 작게/크게 수동 토글 버튼
+      const btnCompact = document.getElementById('btnToggleCompactUI');
+      if (btnCompact) {
+        btnCompact.addEventListener('click', () => {
+          state.compactUI = !state.compactUI;
+          safeSet('deepmantle_compact_ui', state.compactUI ? 'compact' : 'wide');
+          applyCompactUIState();
+          showToast(state.compactUI ? '📱 작은 UI (2열 압축 + 상단 색상 알림)' : '🖥️ 큰 UI (1열 상세 + 중앙 팝업)');
+        });
+      }
+      applyCompactUIState();
+
+      // 모바일 가상 키보드 높이 연동 (visualViewport) — 터치 기기 키보드 올라올 때만 반응
       const appShell = document.querySelector('.app-shell');
+      const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
       const syncViewportHeight = () => {
         if (!appShell) return;
-        if (window.visualViewport) {
+        if (window.visualViewport && isTouchDevice) {
           const vv = window.visualViewport;
           appShell.style.height = `${Math.round(vv.height)}px`;
-          const kbOpen = isMobileCompactView() && (window.innerHeight - vv.height > 110);
+          const kbOpen = (window.innerHeight - vv.height > 110);
           appShell.classList.toggle('keyboard-open', kbOpen);
           if (kbOpen && window.scrollY !== 0) window.scrollTo(0, 0);
         } else {
           appShell.style.height = '';
+          appShell.classList.remove('keyboard-open');
         }
       };
-      if (window.visualViewport) {
+      if (window.visualViewport && isTouchDevice) {
         window.visualViewport.addEventListener('resize', syncViewportHeight);
         window.visualViewport.addEventListener('scroll', syncViewportHeight);
       }
-      let lastCompactFlag = isMobileCompactView();
-      window.addEventListener('resize', () => {
-        syncViewportHeight();
-        const nowCompact = isMobileCompactView();
-        if (nowCompact !== lastCompactFlag) {
-          lastCompactFlag = nowCompact;
-          renderGuessList();
-        }
-      });
+      window.addEventListener('resize', syncViewportHeight);
       syncViewportHeight();
 
       loadGameData();
