@@ -852,6 +852,7 @@
       soloFreeChosung: 1,
       lastSeenWinTs: 0,
       lastSeenDupTs: 0,
+      lastSeenAdminCoinTs: safeGet('deepmantle_admin_coin_ts', 0),
 
       passVoters: new Set(),
       boostBaseCount: 0, // 마지막 대표단어 힌트 사용 시점의 유저 입력 개수 (실제 목록 개수 기반으로 정확히 계산!)
@@ -1095,6 +1096,14 @@
         if (data.attemptCounts && typeof data.attemptCounts === 'object') {
           state.multiAttemptCounts = data.attemptCounts;
           safeSet('deepmantle_multi_attempts', state.multiAttemptCounts);
+        }
+        if (typeof data.serverCoins === 'number' && data.serverCoinsTs && data.serverCoinsTs > state.lastSeenAdminCoinTs) {
+          state.lastSeenAdminCoinTs = data.serverCoinsTs;
+          safeSet('deepmantle_admin_coin_ts', state.lastSeenAdminCoinTs);
+          state.coins = data.serverCoins;
+          safeSet('deepmantle_coins', state.coins);
+          renderCoinAndFabUI();
+          showToast(`💰 관리자가 코인을 ${state.coins.toLocaleString()}C로 조정했습니다!`);
         }
         renderOnlineUsers();
       } catch (e) {
@@ -2994,7 +3003,7 @@
         users.sort((a, b) => (b.coins - a.coins) || a.id.localeCompare(b.id));
         listEl.innerHTML = users.map(u => `
           <button type="button" data-uid="${u.id}" data-ucoins="${u.coins}" class="admin-user-row w-full px-3 py-2 flex items-center justify-between hover:bg-indigo-50 text-left transition-colors">
-            <span class="font-extrabold text-slate-800 truncate">${u.id}</span>
+            <span class="font-extrabold text-slate-800 truncate">${u.id}${u.registered === false ? ' <span class="text-[10px] font-bold text-slate-400">(로컬)</span>' : ''}</span>
             <span class="font-extrabold text-amber-700 tabular-nums shrink-0">${Number(u.coins).toLocaleString()} C</span>
           </button>`).join('');
         listEl.querySelectorAll('.admin-user-row').forEach(btn => {
