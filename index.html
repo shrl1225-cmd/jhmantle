@@ -167,8 +167,8 @@
 
       <!-- 중앙 토글 칩 버튼 -->
       <button id="btnToggleOnlinePanel" type="button" class="pointer-events-auto h-10 px-3.5 rounded-full bg-white hover:bg-slate-50 border border-slate-300 shadow-md flex items-center gap-1.5 text-xs font-extrabold text-slate-800 active:scale-95 transition-transform">
-        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-        <span>접속 <strong id="onlineCountLabel" class="text-indigo-600">1</strong>명</span>
+        <span id="onlineSyncDot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span id="onlineBtnLabel">접속 <strong id="onlineCountLabel" class="text-indigo-600">1</strong>명</span>
         <span id="onlineToggleArrow" class="text-[10px] text-slate-400">▲</span>
       </button>
     </div>
@@ -765,7 +765,8 @@
       streak: safeGet('deepmantle_streak', 0),
       multiRecords: safeGet('deepmantle_multi_records', []),
       myHistory: safeGet('deepmantle_my_history', []),
-      syncUrl: safeGet('deepmantle_sync_url', DEFAULT_SYNC_URL),
+      syncUrl: safeGet('deepmantle_sync_url', '') || DEFAULT_SYNC_URL,
+      syncOk: false,
 
       celebrationTimer: null,
       pollTimer: null,
@@ -866,9 +867,16 @@
       try {
         const myName = state.user.loggedIn ? state.user.id : '게스트';
         const sep = state.syncUrl.includes('?') ? '&' : '?';
-        const res = await fetch(`${state.syncUrl}${sep}me=${encodeURIComponent(myName)}`);
-        if (!res.ok) return;
+        const res = await fetch(`${state.syncUrl}${sep}me=${encodeURIComponent(myName)}&t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) {
+          state.syncOk = false;
+          document.getElementById('syncStatusText').textContent = `연결 오류 (HTTP ${res.status}) — Apps Script 배포 권한을 '모든 사용자'로 확인해 주세요.`;
+          renderOnlineUsers();
+          return;
+        }
         const data = await res.json();
+        state.syncOk = true;
+        document.getElementById('syncStatusText').textContent = `정상 연결됨 (방 #${data.roundNum || 1} · 마지막 동기화 ${new Date().toLocaleTimeString()})`;
 
         // 서버에 아직 진행 중인 단어가 전혀 없을 때만 최초 방 개설 (기존 방 덮어쓰기 절대 금지!)
         if (!data.answerWord) {
@@ -919,7 +927,12 @@
           state.multiRecords = data.multiRecords;
           safeSet('deepmantle_multi_records', state.multiRecords);
         }
-      } catch (e) {}
+        renderOnlineUsers();
+      } catch (e) {
+        state.syncOk = false;
+        document.getElementById('syncStatusText').textContent = `서버 연결 실패: ${e.message || '네트워크/CORS 오류'}`;
+        renderOnlineUsers();
+      }
     }
 
     function startSyncPolling() {
@@ -1465,6 +1478,19 @@
       wrap.classList.remove('hidden');
       panel.classList.toggle('hidden', !state.onlinePanelOpen);
       arrow.textContent = state.onlinePanelOpen ? '▼' : '▲';
+      const syncDot = document.getElementById('onlineSyncDot');
+      if (syncDot) {
+        if (!state.syncUrl) {
+          syncDot.className = 'w-2 h-2 rounded-full bg-rose-500';
+          syncDot.title = '서버 URL 미설정 (로컬 모드)';
+        } else if (state.syncOk) {
+          syncDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+          syncDot.title = '서버 실시간 동기화 중';
+        } else {
+          syncDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+          syncDot.title = '서버 연결 확인 중...';
+        }
+      }
 
       const myName = state.user.loggedIn ? state.user.id : '게스트';
       if (!state.onlineUsers[myName]) {
