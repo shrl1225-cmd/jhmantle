@@ -1209,33 +1209,88 @@
       }
     }
 
-    function buildFiveClues(answer) {
-      if (Array.isArray(answer.clues) && answer.clues.length >= MAX_DEF_HINTS) {
-        return answer.clues.slice(0, MAX_DEF_HINTS).map(s => maskWordInText(s, answer.word));
+    function deterministicHash(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
       }
-      const rawDef = maskWordInText(answer.def || '', answer.word);
-      const splitSents = rawDef.split(/(?<=[.!?다])\s+|\n+/).map(s => s.trim()).filter(s => s.length > 4);
-      const clues = [];
-      const rawTop = state.topRankedWords;
+      return (h >>> 0);
+    }
+
+    function maskTokenKeepPunct(token) {
+      return token.replace(/[가-힣A-Za-z0-9]/g, '■');
+    }
+
+    function makeProgressiveDefStages(rawDef, seedWord) {
+      const clean = (rawDef || '').replace(/\s+/g, ' ').trim();
+      if (!clean) return ['', '', '', ''];
+      const tokens = clean.split(' ').filter(Boolean);
+
+      // 아주 짧은 뜻(1~2어절)은 글자 단위로 30% -> 55% -> 80% -> 100% 공개
+      if (tokens.length <= 2) {
+        const chars = Array.from(clean);
+        const maskable = [];
+        chars.forEach((ch, idx) => {
+          if (/[가-힣A-Za-z0-9]/.test(ch)) maskable.push(idx);
+        });
+        maskable.sort((a, b) => deterministicHash(`${seedWord}:c:${a}`) - deterministicHash(`${seedWord}:c:${b}`));
+        const buildByRatio = (ratio) => {
+          const keepCount = Math.max(1, Math.round(maskable.length * ratio));
+          const keepSet = new Set(maskable.slice(0, keepCount));
+          return chars.map((ch, idx) => (/[가-힣A-Za-z0-9]/.test(ch) && !keepSet.has(idx)) ? '■' : ch).join('');
+        };
+        return [buildByRatio(0.30), buildByRatio(0.55), buildByRatio(0.80), clean];
+      }
+
+      // 일반 뜻풀이: 어절 단위 결정론적 공개 (같이하기 모든 유저 동일 화면 보장)
+      const lastIdx = tokens.length - 1;
+      const anchorLast = !tokens[lastIdx].includes('〇');
+      const indices = tokens.map((_, idx) => idx).filter(idx => !(anchorLast && idx === lastIdx));
+      indices.sort((a, b) => deterministicHash(`${seedWord}:t:${a}`) - deterministicHash(`${seedWord}:t:${b}`));
+      const revealOrder = anchorLast ? [lastIdx, ...indices] : indices;
+
+      const buildByRatio = (ratio) => {
+        const keepCount = Math.max(1, Math.min(tokens.length - 1, Math.round(tokens.length * ratio)));
+        const keepSet = new Set(revealOrder.slice(0, keepCount));
+        return tokens.map((tok, idx) => keepSet.has(idx) ? tok : maskTokenKeepPunct(tok)).join(' ');
+      };
+      return [buildByRatio(0.30), buildByRatio(0.55), buildByRatio(0.80), clean];
+    }
+
+    function buildFiveClues(answer) {
+      const rawTop = state.topRankedWords || [];
       const top = state.isRealData
         ? rawTop.filter(w => state.commonHintWords.has(w))
         : rawTop;
-      const pickAt = (ratio) => top.length ? top[Math.min(top.length - 1, Math.floor(top.length * ratio))] : null;
-      const wFar1 = pickAt(0.70), wFar2 = pickAt(0.85);
-      const wMid1 = pickAt(0.35), wMid2 = pickAt(0.50);
-      const wNear1 = pickAt(0.12), wNear2 = pickAt(0.20);
-      const wHot1 = top[2] || pickAt(0.03), wHot2 = top[5] || pickAt(0.06);
+      const wHot1 = top[1] || top[0] || null;
+      const wHot2 = top[4] || top[2] || null;
+      const stage5 = (wHot1 && wHot2 && wHot1 !== wHot2)
+        ? `🔥 핵심 연관 키워드: '${wHot1}', '${wHot2}'`
+        : (wHot1 ? `🔥 핵심 연관 키워드: '${wHot1}'` : `한국어기초사전 '${LEVEL_LABELS[answer.level] || '중급'}' 등급 명사`);
 
-      if (wFar1 && wFar2 && wFar1 !== wFar2) clues.push(`넓은 맥락에서 '${wFar1}', '${wFar2}' 같은 단어들과 연결되는 개념이다.`);
-      if (splitSents.length > 0) clues.push(splitSents[0]);
-      if (splitSents.length > 1) clues.push(splitSents[1]);
-      else if (wMid1 && wMid2 && wMid1 !== wMid2) clues.push(`'${wMid1}', '${wMid2}' 같은 단어와 자주 함께 쓰인다.`);
-      if (wNear1 && wNear2 && wNear1 !== wNear2) clues.push(`의미가 꽤 가까운 이웃 단어로는 '${wNear1}', '${wNear2}' 등이 있다.`);
-      if (wHot1 && wHot2 && wHot1 !== wHot2) clues.push(`정답과 가장 밀접한 키워드는 '${wHot1}', '${wHot2}' 쪽에 닿아 있다.`);
-      while (clues.length < MAX_DEF_HINTS) {
-        clues.push(`한국어기초사전 '${LEVEL_LABELS[answer.level]}' 등급의 ${answer.word.length}글자 명사이다.`);
+      if (!state.isRealData && Array.isArray(answer.clues) && answer.clues.length >= MAX_DEF_HINTS) {
+        const baseDef = maskWordInText(answer.clues[0] || answer.def || '', answer.word);
+        const stages = makeProgressiveDefStages(baseDef, answer.word);
+        return [stages[0], stages[1], stages[2], stages[3], stage5];
       }
-      return clues.slice(0, MAX_DEF_HINTS);
+
+      const rawDef = maskWordInText((answer.def || '').replace(/\n+/g, ' ').trim(), answer.word);
+      if (rawDef) {
+        const stages = makeProgressiveDefStages(rawDef, answer.word);
+        return [stages[0], stages[1], stages[2], stages[3], stage5];
+      }
+
+      // 혹시 사전 뜻이 비어 있는 예외 단어 대비
+      const pickAt = (ratio) => top.length ? top[Math.min(top.length - 1, Math.floor(top.length * ratio))] : null;
+      const wFar = pickAt(0.50), wMid = pickAt(0.25), wNear = pickAt(0.10);
+      return [
+        wFar ? `넓은 맥락에서 '${wFar}' 쪽과 연결되는 개념이다.` : `한국어기초사전 '${LEVEL_LABELS[answer.level] || '중급'}' 등급 명사`,
+        wMid ? `'${wMid}' 같은 단어와 자주 함께 쓰인다.` : `일상에서 쓰이는 명사이다.`,
+        wNear ? `의미가 가까운 이웃 단어로 '${wNear}' 등이 있다.` : `유사도 상위 단어를 참고해보세요.`,
+        stage5,
+        stage5
+      ];
     }
 
     function computeRoundSimilarities(answer) {
@@ -2103,7 +2158,7 @@
       if (!isRankUnlocked(req)) return showToast(`상위 ${req}위 이내 도달 시 해금됩니다!`);
       if (type === 'length' && state.unlockedLength) return showToast('이미 열려 있는 힌트예요!');
       if (type === 'chosung' && state.unlockedChosung) return showToast('이미 열려 있는 힌트예요!');
-      if (type === 'def' && state.defHintCount >= MAX_DEF_HINTS) return showToast('뜻 힌트 5문장이 모두 열렸어요!');
+      if (type === 'def' && state.defHintCount >= MAX_DEF_HINTS) return showToast('뜻 힌트 5단계가 모두 열렸어요!');
 
       // 혼자하기는 각 힌트 1회 무료, 같이하기에서도 30위 이내 뜻 힌트 첫 1회는 무료!
       const isFreeHint =
@@ -2164,7 +2219,7 @@
 
       const r = Math.random() * 100;
       const outcome = r < 70 ? 'length' : (r < 92 ? 'def' : 'chosung');
-      const labels = ['📏 글자 수 (70%)', '💡 뜻 +1문장 (22%)', '🔤 초성 (8%)'];
+      const labels = ['📏 글자 수 (70%)', '💡 뜻 +1단계 (22%)', '🔤 초성 (8%)'];
       let tick = 0;
       const iv = setInterval(() => { title.textContent = `🎲 ${labels[tick % 3]}`; sfxTick(); tick++; }, 110);
 
@@ -2242,7 +2297,7 @@
       const rCostTxt = freeR ? `무료 ${state.soloFreeRoulette}회` : '3C';
 
       document.getElementById('specLengthDesc').textContent = state.unlockedLength ? '열림 ✓' : (lenOk ? `🔓 ${lCostTxt} · 글자 수` : `🔒 ${lCostTxt} · 100위 이내`);
-      document.getElementById('specDefDesc').textContent = state.defHintCount >= MAX_DEF_HINTS ? '5/5 완료 ✓' : (defOk ? `🔓 ${dCostTxt} · 1문장 (${state.defHintCount}/5)` : `🔒 ${dCostTxt} · 30위 이내 (${state.defHintCount}/5)`);
+      document.getElementById('specDefDesc').textContent = state.defHintCount >= MAX_DEF_HINTS ? '5/5 완료 ✓' : (defOk ? `🔓 ${dCostTxt} · 단계 공개 (${state.defHintCount}/5)` : `🔒 ${dCostTxt} · 30위 이내 (${state.defHintCount}/5)`);
       document.getElementById('specChosungDesc').textContent = state.unlockedChosung ? '열림 ✓' : (choOk ? `🔓 ${cCostTxt} · 초성` : `🔒 ${cCostTxt} · 10위 이내`);
       document.getElementById('rouletteOddsPill').textContent = lenOk ? `🔓 ${rCostTxt} · 70/22/8% (중복 꽝)` : `🔒 ${rCostTxt} · 100위 이내 (70/22/8%)`;
 
@@ -2273,8 +2328,15 @@
       const defBox = document.getElementById('hintDefBox');
       if (state.defHintCount > 0) {
         defBox.classList.remove('hidden');
-        document.getElementById('hintDefProgress').textContent = `${state.defHintCount}/${MAX_DEF_HINTS}`;
-        document.getElementById('hintDefList').innerHTML = ans.clues.slice(0, state.defHintCount).map(s => `<li>${s}</li>`).join('');
+        const stageLabels = ['30% 공개', '55% 공개', '80% 공개', '원문 100%', '원문 + 핵심어'];
+        const curStage = Math.min(MAX_DEF_HINTS, state.defHintCount);
+        document.getElementById('hintDefProgress').textContent = `${curStage}/${MAX_DEF_HINTS} · ${stageLabels[curStage - 1]}`;
+        const defIdx = Math.min(curStage - 1, 3);
+        const items = [`<li class="list-none font-semibold">${ans.clues[defIdx] || ''}</li>`];
+        if (curStage >= 5 && ans.clues[4]) {
+          items.push(`<li class="list-none font-extrabold text-amber-900 pt-1 border-t border-amber-200/70">${ans.clues[4]}</li>`);
+        }
+        document.getElementById('hintDefList').innerHTML = items.join('');
       } else defBox.classList.add('hidden');
 
       renderCoinAndFabUI();
