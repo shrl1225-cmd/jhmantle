@@ -533,7 +533,7 @@
     /* ============================================================
        1. 상수 및 유틸리티
     ============================================================ */
-    const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbzU0q1RQCU598ARDJGE9NV785-cMZl4trjD-Lxe8w4kJ7GSKC8S0WIzYfrQREsBsJK2RQ/exec'; // 기본 동기화 서버 URL이 있으면 여기에 입력
+    const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbzU0q1RQCU598ARDJGE9NV785-cMZl4trjD-Lxe8w4kJ7GSKC8S0WIzYfrQREsBsJK2RQ/exec';
     const ADMIN_IDS = ['종호띠', 'admin']; // 관리자 권한 아이디 목록
     const POLL_INTERVAL_MS = 2500;
     const CHOSUNG = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
@@ -615,52 +615,56 @@
     }
 
     function launchCelebrationConfetti(isJackpot) {
-      // 1) canvas-confetti 라이브러리 로드 시 좌/우/중앙 연속 폭죽
-      if (typeof confetti === 'function') {
-        const count = isJackpot ? 180 : 90;
-        confetti({ particleCount: count, spread: 85, origin: { x: 0.5, y: 0.35 }, zIndex: 9999 });
-        setTimeout(() => {
-          confetti({ particleCount: Math.round(count * 0.6), angle: 60, spread: 60, origin: { x: 0.1, y: 0.55 }, zIndex: 9999 });
-          confetti({ particleCount: Math.round(count * 0.6), angle: 120, spread: 60, origin: { x: 0.9, y: 0.55 }, zIndex: 9999 });
-        }, 220);
-        return;
-      }
-      // 2) CDN 미로드 환경에서도 100% 터지는 자체 Canvas 폭죽 폴백
+      // 외부 CDN 의존 없이 모든 브라우저에서 100% 즉시 터지는 풀스크린 폭죽
       const cv = document.createElement('canvas');
-      cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999;';
-      cv.width = window.innerWidth;
-      cv.height = window.innerHeight;
+      cv.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;z-index:99999;';
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cv.width = Math.floor(window.innerWidth * dpr);
+      cv.height = Math.floor(window.innerHeight * dpr);
       document.body.appendChild(cv);
       const ctx = cv.getContext('2d');
-      const colors = ['#f59e0b', '#10b981', '#6366f1', '#ec4899', '#38bdf8', '#f43f5e'];
-      const parts = Array.from({ length: isJackpot ? 140 : 80 }, () => ({
-        x: cv.width * (0.3 + Math.random() * 0.4),
-        y: cv.height * 0.35,
-        vx: (Math.random() - 0.5) * 14,
-        vy: -Math.random() * 12 - 3,
-        size: 5 + Math.random() * 6,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        rot: Math.random() * 6.28,
-        vr: (Math.random() - 0.5) * 0.3
-      }));
+      ctx.scale(dpr, dpr);
+
+      const W = window.innerWidth, H = window.innerHeight;
+      const colors = ['#f59e0b', '#10b981', '#6366f1', '#ec4899', '#38bdf8', '#f43f5e', '#facc15'];
+      const total = isJackpot ? 180 : 110;
+      const parts = [];
+      for (let i = 0; i < total; i++) {
+        const originX = i % 3 === 0 ? W * 0.5 : (i % 3 === 1 ? W * 0.15 : W * 0.85);
+        const originY = i % 3 === 0 ? H * 0.32 : H * 0.55;
+        const angle = (Math.random() * Math.PI * 1.4) - Math.PI * 1.2;
+        const speed = 5 + Math.random() * 12;
+        parts.push({
+          x: originX,
+          y: originY,
+          vx: Math.cos(angle) * speed + (Math.random() - 0.5) * 4,
+          vy: Math.sin(angle) * speed - 3,
+          w: 6 + Math.random() * 7,
+          h: 4 + Math.random() * 5,
+          color: colors[i % colors.length],
+          rot: Math.random() * 6.28,
+          vr: (Math.random() - 0.5) * 0.28
+        });
+      }
       const start = performance.now();
       function frame(now) {
         const elapsed = now - start;
-        ctx.clearRect(0, 0, cv.width, cv.height);
-        parts.forEach(p => {
+        ctx.clearRect(0, 0, W, H);
+        for (const p of parts) {
           p.x += p.vx;
           p.y += p.vy;
-          p.vy += 0.32;
+          p.vy += 0.28;
+          p.vx *= 0.99;
           p.rot += p.vr;
           ctx.save();
           ctx.translate(p.x, p.y);
           ctx.rotate(p.rot);
           ctx.fillStyle = p.color;
-          ctx.globalAlpha = Math.max(0, 1 - elapsed / 2400);
-          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+          ctx.globalAlpha = Math.max(0, 1 - elapsed / 2700);
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
           ctx.restore();
-        });
-        if (elapsed < 2400) requestAnimationFrame(frame);
+        }
+        if (elapsed < 2700) requestAnimationFrame(frame);
         else cv.remove();
       }
       requestAnimationFrame(frame);
@@ -1235,6 +1239,27 @@
           }
         }
 
+        // 4단계: 1글자 순수 한글이 cache.npz(vocab.json) 원본에 아예 없을 때 -> 해당 글자가 포함된 고빈도 2~3글자 단어들의 평균 유사도로 자동 계산
+        if (/^[가-힣]$/.test(word)) {
+          const sims = [];
+          for (let i = 0; i < state.vocab.length && sims.length < 8; i++) {
+            const vw = state.vocab[i];
+            if (vw.length >= 2 && vw.length <= 3 && vw.startsWith(word)) {
+              sims.push(state.currentSims[i]);
+            }
+          }
+          if (sims.length === 0) {
+            for (let i = 0; i < state.vocab.length && sims.length < 8; i++) {
+              const vw = state.vocab[i];
+              if (vw.includes(word)) sims.push(state.currentSims[i]);
+            }
+          }
+          if (sims.length > 0) {
+            const avgScore = sims.reduce((a, b) => a + b, 0) / sims.length;
+            return { valid: true, score: avgScore, rank: null, isAnswer: false };
+          }
+        }
+
         return { valid: false };
       } else {
         if (!/^[가-힣]{1,8}$/.test(word)) return { valid: false };
@@ -1483,9 +1508,14 @@
         if (secLeft <= 0) {
           clearInterval(state.celebrationTimer);
           state.celebrationTimer = null;
+          state.roundLocked = false;
           if (state.mode === 'multi' && state.syncUrl) {
-            if (isMe) startNewRound(false, true);
-            else syncFromServerOnce(false);
+            if (isMe) {
+              startNewRound(false, true);
+            } else {
+              // 3초 후 서버의 새 라운드 즉시 조회 (잠깐 지연되어도 2.5초 폴링이 바로 이어서 넘겨줌)
+              syncFromServerOnce(false);
+            }
           } else {
             startNewRound(false, false);
           }
@@ -1883,7 +1913,7 @@
       bar.classList.remove('hidden');
       document.getElementById('lastGuessWord').textContent = g.word;
       document.getElementById('lastGuessAuthor').textContent = state.mode === 'multi' ? g.author : '';
-      document.getElementById('lastGuessScore').textContent = g.score.toFixed(2);
+      document.getElementById('lastGuessScore').textContent = g.isAnswer ? '정답!' : g.score.toFixed(2);
       document.getElementById('lastGuessRank').innerHTML = getRankBadgeHTML(g);
     }
 
@@ -1915,7 +1945,7 @@
             </div>
             <div class="shrink-0 flex items-center gap-1.5">
               ${getRankBadgeHTML(g)}
-              <span class="w-11 text-right text-sm font-extrabold text-slate-800 tabular-nums">${g.score.toFixed(2)}</span>
+              <span class="w-11 text-right text-sm font-extrabold ${g.isAnswer ? 'text-emerald-600' : 'text-slate-800'} tabular-nums">${g.isAnswer ? '정답!' : g.score.toFixed(2)}</span>
             </div>
           </div>`;
       }).join('');
