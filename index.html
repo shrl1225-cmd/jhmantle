@@ -473,7 +473,7 @@
             • <strong>패스:</strong> 혼자하기는 즉시 넘어가며, 같이하기는 <strong>3명 이상</strong>이 패스를 눌러야 다 같이 다음 문제로 넘어갑니다.
           </p>
           <p class="text-slate-700 leading-relaxed">
-            • <strong>대표단어 힌트:</strong> 같이하기에서 단어가 <strong>5개</strong> 쌓일 때마다 상단 버튼 또는 입력창에 <strong>'힌트'</strong>를 입력하면 현재보다 조금 더 가까운 대표단어 1개를 무료로 줍니다. (최대 1회 충전·누적 불가, <strong>100위 이내 도달 시 종료</strong>)
+            • <strong>대표단어 힌트:</strong> 혼자하기·같이하기 모두 단어가 <strong>5개</strong> 쌓일 때마다 상단 버튼 또는 입력창에 <strong>'힌트'</strong>를 입력하면 현재보다 조금 더 가까운 대표단어 1개를 무료로 줍니다. (최대 1회 충전·누적 불가, <strong>100위 이내 도달 시 종료</strong>)
           </p>
         </div>
 
@@ -786,6 +786,7 @@
       myAttempts: 0,
       bestRank: null,
       roundLocked: false,
+      lastWonRound: 0,
 
       unlockedLength: false,
       unlockedChosung: false,
@@ -953,7 +954,10 @@
 
         if (Array.isArray(data.guesses)) {
           data.guesses.forEach(g => {
-            if (g.word && !state.guesses.some(x => x.word === g.word)) {
+            if (!g.word) return;
+            // 이미 3초 축하가 끝난 직전 라운드의 정답 단어로 다시 당첨 루프에 빠지지 않도록 방어
+            if (state.lastWonRound === state.roundNum && state.currentAnswer && g.word === state.currentAnswer.word) return;
+            if (!state.guesses.some(x => x.word === g.word)) {
               submitWord(g.word, g.author || '친구', false, false);
             }
           });
@@ -1385,12 +1389,8 @@
       const fb = document.getElementById('inputFeedback');
       if (!word) return;
 
-      // '힌트' 입력 시 5단어 협동 대표단어 힌트 자동 실행 (100위 이내 진입 시 비활성화, 누적 없음)
+      // '힌트' 입력 시 5단어 대표단어 힌트 자동 실행 (혼자하기·같이하기 공통, 100위 이내 진입 시 종료, 누적 없음)
       if (isMe && word === '힌트') {
-        if (state.mode !== 'multi') {
-          flashInputNotice("'힌트' 입력은 같이하기 전용입니다. 우측 하단 코인 버튼을 눌러보세요!");
-          return;
-        }
         if (state.bestRank !== null && state.bestRank <= 100) {
           flashInputNotice('100위 이내에 도달해 자동 대표단어 힌트가 종료되었습니다!');
           return;
@@ -1441,12 +1441,14 @@
       state.guesses.push(entry);
       state.guesses.sort((a, b) => b.score - a.score);
 
-      // 비누적 충전: 5 미만이고 아직 100위 밖일 때만 +1 (5가 되면 더 이상 누적 안 됨)
-      if (state.mode === 'multi' && displayAuthor !== '🤝 협동힌트') {
+      // 비누적 충전 (혼자하기·같이하기 공통): 5 미만이고 아직 100위 밖일 때만 +1
+      if (displayAuthor !== '🤝 협동힌트') {
         if ((state.bestRank === null || state.bestRank > 100) && state.multiBoostCharge < 5) {
           state.multiBoostCharge += 1;
         }
-        touchOnlineUser(displayAuthor, word, res.score);
+        if (state.mode === 'multi') {
+          touchOnlineUser(displayAuthor, word, res.score);
+        }
       }
 
       renderGuessList();
@@ -1527,20 +1529,34 @@
       cd.classList.remove('hidden');
       cd.textContent = `${secLeft}초`;
 
-      state.celebrationTimer = setInterval(() => {
+      state.lastWonRound = state.roundNum;
+      const finishedRound = state.roundNum;
+
+      state.celebrationTimer = setInterval(async () => {
         secLeft -= 1;
         if (secLeft <= 0) {
           clearInterval(state.celebrationTimer);
           state.celebrationTimer = null;
-          state.roundLocked = false;
+
           if (state.mode === 'multi' && state.syncUrl) {
             if (isMe) {
-              startNewRound(false, true);
+              // 서버에 새 라운드가 완전히 저장될 때까지 폴링을 잠근 상태로 대기 (구 라운드 롤백 원천 차단!)
+              const nextAns = pickNextAnswer();
+              const res = await pushToSyncServer({
+                type: 'new_round',
+                expectedRound: finishedRound,
+                roundNum: finishedRound + 1,
+                answerWord: nextAns.word
+              });
+              state.roundNum = (res && res.roundNum) ? res.roundNum : (finishedRound + 1);
+              loadSpecificAnswer(nextAns);
             } else {
-              // 3초 후 서버의 새 라운드 즉시 조회 (잠깐 지연되어도 2.5초 폴링이 바로 이어서 넘겨줌)
-              syncFromServerOnce(false);
+              // 다른 유저는 잠금 해제 후 서버의 새 라운드를 즉시 받아옴
+              state.roundLocked = false;
+              await syncFromServerOnce(false);
             }
           } else {
+            state.roundLocked = false;
             startNewRound(false, false);
           }
         } else {
@@ -1602,10 +1618,27 @@
       }
       if (state.passVoters.size >= MULTI_PASS_REQUIRED) {
         const ans = state.currentAnswer.word;
+        const finishedRound = state.roundNum;
         state.streak = 0;
         safeSet('deepmantle_streak', 0);
         showToast(`패스 3명 달성! 정답은 '${ans}'였습니다.`);
-        startNewRound(false, broadcast);
+        if (state.mode === 'multi' && state.syncUrl && broadcast) {
+          state.roundLocked = true;
+          const nextAns = pickNextAnswer();
+          pushToSyncServer({
+            type: 'new_round',
+            expectedRound: finishedRound,
+            roundNum: finishedRound + 1,
+            answerWord: nextAns.word
+          }).then((res) => {
+            state.roundNum = (res && res.roundNum) ? res.roundNum : (finishedRound + 1);
+            loadSpecificAnswer(nextAns);
+          });
+        } else if (state.mode === 'multi' && state.syncUrl) {
+          syncFromServerOnce(false);
+        } else {
+          startNewRound(false, false);
+        }
       } else {
         showToast(`${voter}님 패스 투표 (${state.passVoters.size}/${MULTI_PASS_REQUIRED})`);
       }
@@ -1686,7 +1719,6 @@
 
     function renderMultiBoostChip() {
       const btn = document.getElementById('btnMultiBoostChip');
-      if (state.mode !== 'multi') { btn.classList.add('hidden'); return; }
       btn.classList.remove('hidden');
 
       const txt = document.getElementById('multiBoostChipText');
@@ -1702,7 +1734,7 @@
     }
 
     function useMultiBoostHint() {
-      if (state.mode !== 'multi' || state.roundLocked) return;
+      if (state.roundLocked) return;
       if (state.bestRank !== null && state.bestRank <= 100) {
         return showToast('100위 이내에 도달해 자동 대표단어 힌트가 종료되었습니다!');
       }
@@ -1743,8 +1775,10 @@
       if (!pickedWord) return showToast('100위 밖에서 더 이상 공개할 대표단어가 없어요!');
 
       state.multiBoostCharge = 0; // 사용 즉시 0으로 리셋 (누적 없음)
-      if (state.channel) state.channel.postMessage({ type: 'boost_reset', roundNum: state.roundNum });
-      pushToSyncServer({ type: 'boost_reset', roundNum: state.roundNum });
+      if (state.mode === 'multi') {
+        if (state.channel) state.channel.postMessage({ type: 'boost_reset', roundNum: state.roundNum });
+        pushToSyncServer({ type: 'boost_reset', roundNum: state.roundNum });
+      }
       playTone(659, 0.1, 'triangle', 0.09, 0);
       playTone(987, 0.15, 'triangle', 0.09, 0.08);
       submitWord(pickedWord, '🤝 협동힌트', false, true);
