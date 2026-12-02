@@ -85,9 +85,7 @@
           <span id="dataSourceDot" class="w-2 h-2 rounded-full bg-amber-400 shrink-0" title="체험 모드 (GitHub data/ 연결 시 실전 자동 전환)"></span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <div class="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-xs font-extrabold text-rose-600 tabular-nums">
-            목표단어 점수 <span id="statTop1">-</span>
-          </div>
+
           <button id="btnPassRound" type="button" class="px-2.5 py-1 rounded-lg text-xs font-extrabold border border-slate-200 text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition-colors">
             패스
           </button>
@@ -460,7 +458,7 @@
         <div class="bg-indigo-50 rounded-xl p-3 border border-indigo-200 space-y-1.5">
           <div class="font-extrabold text-indigo-950">🎯 기본 플레이 방법</div>
           <p class="text-slate-700 leading-relaxed">
-            정답 단어와 <strong>의미가 가까운 연관어</strong>를 입력해 점수를 올려가는 게임입니다. 상단의 <strong>목표단어 점수</strong>(1위 연관어 점수)에 가까워질수록 정답이 바로 코앞이라는 뜻이에요!
+            정답 단어와 <strong>의미가 가까운 연관어</strong>를 입력해 <strong>100점 만점</strong> 기준으로 점수를 올려가는 게임입니다. 점수가 100점에 가까워질수록 정답이 바로 코앞이라는 뜻이에요!
           </p>
           <p class="text-slate-700 leading-relaxed">
             • <strong>빈도 점수 (1~100점):</strong> 고수·같이하기 모드에 표시되며, <strong>100점에 가까울수록 일상에서 자주 쓰이는 쉬운 단어</strong>이고 숫자가 낮을수록 드물고 희귀한 단어입니다.
@@ -766,7 +764,8 @@
       vocab: [],
       wordToIdx: new Map(),
       answers: [],
-      commonHintWords: new Set(), // 힌트 단어 전용: 자주 쓰이는 일상 명사(빈도 40점 이상)
+      superCommonHintList: [],    // 1순위 초핵심 일상 명사 (초급 전체 + 중급 빈도 75점↑, 약 2,500개)
+      commonHintWords: new Set(), // 2순위 일상 명사 (초·중급 빈도 50점↑, 고급 한자어 제외)
       answerWordSet: new Set(),   // 사전 등재 명사 전체
       vectors: null,
       norms: null,
@@ -899,9 +898,11 @@
         });
         state.answers = sorted;
         state.answerWordSet = new Set(sorted.map(a => a.word));
-        // 자주 쓰이는 일상 명사(빈도 40점 이상, 또는 초·중급 단어)만 힌트 후보 풀로 등록
+        // 1순위 초핵심 일상 명사: 초급(level 0) 전체 + 중급(level 1) 중 빈도 75점 이상 (고급 한자어 0%!)
+        state.superCommonHintList = sorted.filter(a => a.level === 0 || (a.level === 1 && a.freqScore >= 75));
+        // 2순위 일반 일상 명사: 초·중급(level <= 1) 중 빈도 50점 이상
         state.commonHintWords = new Set(
-          sorted.filter(a => a.freqScore >= 40 || a.level <= 1).map(a => a.word)
+          sorted.filter(a => a.level === 0 || (a.level === 1 && a.freqScore >= 50)).map(a => a.word)
         );
         state.isRealData = true;
         dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
@@ -1209,10 +1210,16 @@
           if (rank === 1) top1 = sims[idx];
           rank++;
         }
+        // 모든 단어 점수를 1위 연관어 기준 100점 만점(0.00 ~ 99.99)으로 일괄 환산!
+        const scale = top1 > 0.01 ? (99.99 / top1) : 1;
+        for (let i = 0; i < N; i++) {
+          if (i !== ansIdx) {
+            sims[i] = Math.max(0, Math.min(99.99, sims[i] * scale));
+          }
+        }
         state.currentRanks = rankMap;
         state.topRankedWords = rankedList;
-        state.currentTop1Score = Math.max(1, top1);
-        document.getElementById('statTop1').textContent = top1.toFixed(2);
+        state.currentTop1Score = 100;
       } else {
         const entries = Object.entries(answer.demoSims).sort((a, b) => b[1][0] - a[1][0]);
         const rankMap = new Map(), rankedList = [];
@@ -1223,7 +1230,6 @@
         state.currentRanks = rankMap;
         state.topRankedWords = rankedList;
         state.currentTop1Score = entries[0] ? Math.max(1, entries[0][1][0]) : 75;
-        document.getElementById('statTop1').textContent = state.currentTop1Score.toFixed(2);
       }
       answer.clues = buildFiveClues(answer);
     }
@@ -1343,12 +1349,17 @@
         return { valid: false };
       } else {
         if (!/^[가-힣]{1,8}$/.test(word)) return { valid: false };
+        const demoScale = state.currentTop1Score > 0.01 ? (99.99 / state.currentTop1Score) : 1;
         const known = state.currentAnswer.demoSims[word];
-        if (known !== undefined) return { valid: true, score: known[0], rank: known[1], isAnswer: false };
+        if (known !== undefined) {
+          const norm = Math.max(0, Math.min(99.99, known[0] * demoScale));
+          return { valid: true, score: norm, rank: known[1], isAnswer: false };
+        }
         let h = 0;
         const seed = word + '|' + state.currentAnswer.word;
         for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) % 10000;
-        return { valid: true, score: 5 + (h % 2400) / 100, rank: null, isAnswer: false };
+        const raw = 5 + (h % 2400) / 100;
+        return { valid: true, score: Math.max(0, Math.min(99.99, raw * demoScale)), rank: null, isAnswer: false };
       }
     }
 
@@ -1488,7 +1499,9 @@
           const prev = state.bestRank;
           state.bestRank = res.rank;
           if ((prev === null || prev > 100) && state.bestRank <= 100) showToast('🔓 100위 이내 돌파! 글자 수 & 룰렛 해금');
-          if ((prev === null || prev > 30) && state.bestRank <= 30) showToast('🔓 30위 이내 돌파! 뜻 힌트 해금');
+          if ((prev === null || prev > 30) && state.bestRank <= 30) {
+            showToast(state.defHintCount === 0 ? '🔓 30위 이내 돌파! 뜻 힌트 첫 1회 무료 해금!' : '🔓 30위 이내 돌파! 뜻 힌트 해금');
+          }
           if ((prev === null || prev > 10) && state.bestRank <= 10) showToast('🔓 10위 이내 돌파! 초성 힌트 해금');
         }
       }
@@ -1898,31 +1911,46 @@
       let pickedWord = null;
 
       if (state.isRealData) {
-        const upperRank = Math.min(950, state.topRankedWords.length);
-        const commonHigher = [];
-        for (let r = 101; r <= upperRank; r++) {
-          const w = state.topRankedWords[r - 1];
-          if (!w || guessedSet.has(w) || w === state.currentAnswer.word) continue;
-          const idx = state.wordToIdx.get(w);
-          if (idx === undefined) continue;
-          const sc = state.currentSims[idx];
-          if (sc > curMaxScore + 0.05 && state.commonHintWords.has(w)) {
-            commonHigher.push({ word: w, score: sc });
+        // 1순위: 초핵심 일상 명사(초급 전체 + 중급 빈도 75↑) 전체에서 직접 탐색 (100위 밖 & 현재 최고점수보다 확실히 높은 단어!)
+        const superHigher = [];
+        for (const item of state.superCommonHintList) {
+          const w = item.word;
+          if (guessedSet.has(w) || w === state.currentAnswer.word) continue;
+          const rk = state.currentRanks.get(w);
+          if (rk !== undefined && rk <= 100) continue; // 100위 이내 단어는 제외
+          const sc = state.currentSims[item.vocabIdx];
+          if (sc > curMaxScore + 0.5) {
+            superHigher.push({ word: w, score: sc });
           }
         }
-        if (commonHigher.length > 0) {
-          commonHigher.sort((a, b) => a.score - b.score);
-          const pickIdx = Math.min(commonHigher.length - 1, Math.floor(commonHigher.length * 0.3));
-          pickedWord = commonHigher[pickIdx].word;
+
+        if (superHigher.length > 0) {
+          // 점수 오름차순 정렬 -> 현재 최고점수보다 +3점 이상 높은 첫 번째 초핵심 일상어를 자연스럽게 선택
+          // (중간에 쉬운 일상어가 비어 있으면 자연스럽게 큼직하게 점프!)
+          superHigher.sort((a, b) => a.score - b.score);
+          // 100점 환산 기준 최소 +5점 이상 점프하는 첫 번째 초핵심 일상어 선택 (없으면 +2점 -> 최상위 순)
+          const nextStep =
+            superHigher.find(x => x.score >= curMaxScore + 5.0) ||
+            superHigher.find(x => x.score >= curMaxScore + 2.0) ||
+            superHigher[superHigher.length - 1];
+          pickedWord = nextStep.word;
         } else {
-          for (let r = upperRank; r >= 101; r--) {
+          // 2순위: 초·중급 일상 명사(commonHintWords) 중 101~950위 & 현재 최고점수 초과
+          const upperRank = Math.min(950, state.topRankedWords.length);
+          const commonHigher = [];
+          for (let r = 101; r <= upperRank; r++) {
             const w = state.topRankedWords[r - 1];
             if (!w || guessedSet.has(w) || w === state.currentAnswer.word) continue;
             const idx = state.wordToIdx.get(w);
-            if (idx !== undefined && state.currentSims[idx] > curMaxScore + 0.05) {
-              pickedWord = w;
-              break;
+            if (idx === undefined) continue;
+            const sc = state.currentSims[idx];
+            if (sc > curMaxScore + 0.05 && state.commonHintWords.has(w)) {
+              commonHigher.push({ word: w, score: sc });
             }
+          }
+          if (commonHigher.length > 0) {
+            commonHigher.sort((a, b) => a.score - b.score);
+            pickedWord = commonHigher[Math.min(commonHigher.length - 1, Math.floor(commonHigher.length * 0.35))].word;
           }
         }
       } else {
@@ -2006,17 +2034,21 @@
       if (type === 'chosung' && state.unlockedChosung) return showToast('이미 열려 있는 힌트예요!');
       if (type === 'def' && state.defHintCount >= MAX_DEF_HINTS) return showToast('뜻 힌트 5문장이 모두 열렸어요!');
 
-      // 혼자하기에서는 각 힌트 1회씩 무료!
-      const isSoloFree = state.mode === 'solo' && (
-        (type === 'length' && state.soloFreeLength > 0) ||
-        (type === 'def' && state.soloFreeDef > 0) ||
-        (type === 'chosung' && state.soloFreeChosung > 0)
-      );
+      // 혼자하기는 각 힌트 1회 무료, 같이하기에서도 30위 이내 뜻 힌트 첫 1회는 무료!
+      const isFreeHint =
+        (type === 'def' && state.defHintCount === 0) ||
+        (state.mode === 'solo' && (
+          (type === 'length' && state.soloFreeLength > 0) ||
+          (type === 'def' && state.soloFreeDef > 0) ||
+          (type === 'chosung' && state.soloFreeChosung > 0)
+        ));
 
-      if (isSoloFree) {
-        if (type === 'length') state.soloFreeLength -= 1;
-        else if (type === 'def') state.soloFreeDef -= 1;
-        else if (type === 'chosung') state.soloFreeChosung -= 1;
+      if (isFreeHint) {
+        if (state.mode === 'solo') {
+          if (type === 'length') state.soloFreeLength -= 1;
+          else if (type === 'def') state.soloFreeDef -= 1;
+          else if (type === 'chosung') state.soloFreeChosung -= 1;
+        }
       } else {
         if (state.coins < cost) return showToast(`코인이 부족해요! (필요 ${cost}C / 보유 ${state.coins}C)`);
         state.coins -= cost;
@@ -2111,7 +2143,7 @@
       const isSolo = state.mode === 'solo';
       const freeR = isSolo && state.soloFreeRoulette > 0;
       const freeL = isSolo && state.soloFreeLength > 0;
-      const freeD = isSolo && state.soloFreeDef > 0;
+      const freeD = state.defHintCount === 0 || (isSolo && state.soloFreeDef > 0);
       const freeC = isSolo && state.soloFreeChosung > 0;
 
       const lCostTxt = freeL ? '무료 1회' : '2C';
@@ -2188,8 +2220,7 @@
         return;
       }
       box.innerHTML = state.guesses.map((g, idx) => {
-        const targetScore = Math.max(1, state.currentTop1Score || 50);
-        const pct = g.isAnswer ? 100 : Math.max(2, Math.min(100, (g.score / targetScore) * 100));
+        const pct = g.isAnswer ? 100 : Math.max(2, Math.min(100, g.score));
         const bar = g.isAnswer ? 'bg-emerald-500' : pct >= 85 ? 'bg-rose-500' : pct >= 60 ? 'bg-amber-400' : 'bg-indigo-400';
         return `
           <div class="px-3.5 py-2.5 flex items-center gap-2.5 ${g.isAnswer ? 'bg-emerald-50' : ''}">
