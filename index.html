@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
   <title>종호띠의 깊숙한 맨틀</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
@@ -61,6 +61,21 @@
     .guess-scroll::-webkit-scrollbar { width: 5px; }
     .guess-scroll::-webkit-scrollbar-track { background: transparent; }
     .guess-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    @media (max-width: 640px) {
+      #roastPopup { display: none !important; }
+    }
+    .app-shell.keyboard-open #leftMenuWrap,
+    .app-shell.keyboard-open #centerOnlineWrap,
+    .app-shell.keyboard-open #rightCoinWrap {
+      display: none !important;
+    }
+    .app-shell.keyboard-open header {
+      padding-top: 6px;
+      padding-bottom: 6px;
+    }
+    .app-shell.keyboard-open #guessListContainer {
+      padding-bottom: 8px !important;
+    }
   </style>
 </head>
 <body>
@@ -124,17 +139,20 @@
       </div>
     </header>
 
-    <!-- 3. 방금 입력한 단어 1줄 하이라이트 (고정) -->
-    <div id="lastGuessBar" class="hidden shrink-0 bg-indigo-50 border-b border-indigo-200 px-3.5 py-2 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2 min-w-0">
-        <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-indigo-600 text-white shrink-0">최근</span>
-        <span id="lastGuessWord" class="text-sm font-extrabold text-slate-900 truncate"></span>
-        <span id="lastGuessAuthor" class="text-[11px] text-slate-500 shrink-0"></span>
+    <!-- 3. 방금 입력한 단어 1줄 하이라이트 (고정 — 모바일에서는 색상/고로시 리액션 통합 표시) -->
+    <div id="lastGuessBar" class="hidden shrink-0 bg-indigo-50 border-b border-indigo-200 px-3 py-1.5 transition-colors duration-200">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span id="lastGuessTag" class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-indigo-600 text-white shrink-0">최근</span>
+          <span id="lastGuessWord" class="text-sm font-extrabold text-slate-900 truncate"></span>
+          <span id="lastGuessAuthor" class="text-[11px] text-slate-500 shrink-0"></span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span id="lastGuessRank"></span>
+          <span id="lastGuessScore" class="text-sm font-extrabold text-indigo-900 tabular-nums"></span>
+        </div>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <span id="lastGuessRank"></span>
-        <span id="lastGuessScore" class="text-sm font-extrabold text-indigo-900 tabular-nums"></span>
-      </div>
+      <div id="lastGuessReact" class="hidden text-[11px] font-extrabold mt-0.5 truncate"></div>
     </div>
 
     <!-- 4. 메인 게임 영역: 입력된 단어 랭킹 리스트 (화면의 대부분 차지) -->
@@ -1081,7 +1099,7 @@
     }
 
     function saveAccountCoins() {
-      saveAccountCoins();
+      safeSet('deepmantle_coins', state.coins);
       if (!state.user.loggedIn) return;
       const accounts = safeGet('deepmantle_accounts', {});
       if (accounts[state.user.id]) {
@@ -2118,7 +2136,11 @@
       const chip = document.getElementById('rouletteFloatingChip');
       const title = document.getElementById('rouletteFloatTitle');
       const sub = document.getElementById('rouletteFloatSub');
-      chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 border-white/40 w-[260px] text-center pointer-events-none';
+      chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 w-[260px] text-center pointer-events-none';
+      chip.style.background = 'linear-gradient(135deg, #4f46e5, #7c3aed)';
+      chip.style.borderColor = 'rgba(255,255,255,0.45)';
+      chip.style.color = '#ffffff';
+      title.textContent = '🎲 룰렛 돌아가는 중...';
       title.classList.add('roulette-spin');
       sub.textContent = '계속 단어를 입력하셔도 됩니다!';
 
@@ -2151,13 +2173,19 @@
 
         if (bust) {
           sfxBust();
-          chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 bg-rose-600 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 border-white/40 w-[260px] text-center pointer-events-none';
+          chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 w-[260px] text-center pointer-events-none';
+          chip.style.background = 'linear-gradient(135deg, #e11d48, #be123c)';
+          chip.style.borderColor = 'rgba(254,205,211,0.75)';
+          chip.style.color = '#ffffff';
           title.textContent = `💥 꽝! (${outcomeName} 중복)`;
           sub.textContent = '이미 열려 있는 힌트여서 환급 없음';
           showToast(`💥 룰렛 꽝! 이미 열린 ${outcomeName}이(가) 나왔어요.`);
         } else {
           playTone(880, 0.15, 'triangle', 0.1, 0);
-          chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 border-white/40 w-[260px] text-center pointer-events-none';
+          chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 w-[260px] text-center pointer-events-none';
+          chip.style.background = 'linear-gradient(135deg, #059669, #047857)';
+          chip.style.borderColor = 'rgba(167,243,208,0.8)';
+          chip.style.color = '#ffffff';
           title.textContent = outcome === 'length'
             ? `🎉 📏 글자 수 당첨! (${state.currentAnswer.word.length}자)`
             : outcome === 'def'
@@ -2243,6 +2271,49 @@
       return `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-400">-</span>`;
     }
 
+    function isMobileCompactView() {
+      return window.innerWidth <= 640;
+    }
+
+    function applyLastGuessBarTheme(theme) {
+      const bar = document.getElementById('lastGuessBar');
+      const tag = document.getElementById('lastGuessTag');
+      const wordEl = document.getElementById('lastGuessWord');
+      const authorEl = document.getElementById('lastGuessAuthor');
+      const scoreEl = document.getElementById('lastGuessScore');
+      const reactEl = document.getElementById('lastGuessReact');
+
+      if (!theme) {
+        bar.style.background = '';
+        bar.style.borderBottomColor = '';
+        bar.style.color = '';
+        tag.style.background = '';
+        tag.style.color = '';
+        wordEl.style.color = '';
+        authorEl.style.color = '';
+        scoreEl.style.color = '';
+        reactEl.classList.add('hidden');
+        reactEl.textContent = '';
+        return;
+      }
+      bar.style.background = theme.bg;
+      bar.style.borderBottomColor = theme.border || 'rgba(255,255,255,0.25)';
+      bar.style.color = '#ffffff';
+      tag.style.background = 'rgba(255,255,255,0.22)';
+      tag.style.color = '#ffffff';
+      wordEl.style.color = '#ffffff';
+      authorEl.style.color = 'rgba(255,255,255,0.85)';
+      scoreEl.style.color = '#fef08a';
+      if (theme.reactText) {
+        reactEl.textContent = theme.reactText;
+        reactEl.style.color = 'rgba(255,255,255,0.95)';
+        reactEl.classList.remove('hidden');
+      } else {
+        reactEl.classList.add('hidden');
+        reactEl.textContent = '';
+      }
+    }
+
     function showLastGuess(g) {
       const bar = document.getElementById('lastGuessBar');
       bar.classList.remove('hidden');
@@ -2250,6 +2321,43 @@
       document.getElementById('lastGuessAuthor').textContent = state.mode === 'multi' ? g.author : '';
       document.getElementById('lastGuessScore').textContent = g.isAnswer ? '정답!' : g.score.toFixed(2);
       document.getElementById('lastGuessRank').innerHTML = getRankBadgeHTML(g);
+
+      if (isMobileCompactView()) {
+        if (g.isAnswer) {
+          applyLastGuessBarTheme({ bg: 'linear-gradient(135deg, #059669, #047857)', border: '#6ee7b7' });
+        } else if (g.score >= 85) {
+          applyLastGuessBarTheme({ bg: 'linear-gradient(135deg, #e11d48, #be123c)', border: '#fda4af' });
+        } else if (g.score >= 60) {
+          applyLastGuessBarTheme({ bg: 'linear-gradient(135deg, #d97706, #b45309)', border: '#fde68a' });
+        } else {
+          applyLastGuessBarTheme(null);
+        }
+      } else {
+        applyLastGuessBarTheme(null);
+      }
+    }
+
+    function renderCompactCellHTML(g, rankIndex) {
+      if (!g) {
+        return `<div class="px-2.5 py-1.5 flex items-center justify-between text-slate-300 text-xs min-h-[38px]"><span class="w-4 text-[10px] font-bold tabular-nums">${rankIndex}</span><span class="flex-1 text-center text-[10px]">-</span></div>`;
+      }
+      const pct = g.isAnswer ? 100 : Math.max(2, Math.min(100, g.score));
+      const bar = g.isAnswer ? 'bg-emerald-500' : pct >= 85 ? 'bg-rose-500' : pct >= 60 ? 'bg-amber-400' : 'bg-indigo-400';
+      const scoreColor = g.isAnswer ? 'text-emerald-600' : pct >= 85 ? 'text-rose-600' : pct >= 60 ? 'text-amber-700' : 'text-slate-700';
+      const rankPin = g.rank !== null && g.rank <= 10 ? '🔥' : (g.rank !== null && g.rank <= 30 ? '⚡' : '');
+      return `
+        <div class="px-2.5 py-1.5 flex flex-col justify-center min-h-[38px] ${g.isAnswer ? 'bg-emerald-50' : ''}">
+          <div class="flex items-center justify-between gap-1">
+            <div class="flex items-center gap-1 min-w-0">
+              <span class="w-4 text-[10px] font-extrabold ${rankIndex <= 3 ? 'text-indigo-600' : 'text-slate-400'} tabular-nums shrink-0">${rankIndex}</span>
+              <span class="text-xs font-extrabold text-slate-900 truncate">${rankPin}${g.word}</span>
+            </div>
+            <span class="text-xs font-extrabold ${scoreColor} tabular-nums shrink-0">${g.isAnswer ? '정답!' : g.score.toFixed(1)}</span>
+          </div>
+          <div class="w-full h-[3px] bg-slate-100 rounded-full mt-1 overflow-hidden">
+            <div class="h-full ${bar} rounded-full" style="width:${pct}%"></div>
+          </div>
+        </div>`;
     }
 
     function renderGuessList() {
@@ -2263,6 +2371,37 @@
           </div>`;
         return;
       }
+
+      if (isMobileCompactView()) {
+        const top10 = state.guesses.slice(0, 10);
+        const rows = [];
+        for (let i = 0; i < 5; i++) {
+          const leftG = top10[i] || null;
+          const rightG = top10[i + 5] || null;
+          if (!leftG && !rightG) break;
+          rows.push(`
+            <div class="grid grid-cols-2 divide-x divide-slate-100">
+              ${renderCompactCellHTML(leftG, i + 1)}
+              ${renderCompactCellHTML(rightG, i + 6)}
+            </div>`);
+        }
+        let html = `<div class="divide-y divide-slate-100">${rows.join('')}</div>`;
+        if (state.guesses.length > 10) {
+          const rest = state.guesses.slice(10);
+          const restRows = [];
+          for (let i = 0; i < rest.length; i += 2) {
+            restRows.push(`
+              <div class="grid grid-cols-2 divide-x divide-slate-100">
+                ${renderCompactCellHTML(rest[i], 11 + i)}
+                ${rest[i + 1] ? renderCompactCellHTML(rest[i + 1], 12 + i) : '<div></div>'}
+              </div>`);
+          }
+          html += `<div class="px-2.5 py-1 bg-slate-50 border-y border-slate-100 text-[10px] font-bold text-slate-400 text-center">11위 이하 (${rest.length}개)</div><div class="divide-y divide-slate-100">${restRows.join('')}</div>`;
+        }
+        box.innerHTML = html;
+        return;
+      }
+
       box.innerHTML = state.guesses.map((g, idx) => {
         const pct = g.isAnswer ? 100 : Math.max(2, Math.min(100, g.score));
         const bar = g.isAnswer ? 'bg-emerald-500' : pct >= 85 ? 'bg-rose-500' : pct >= 60 ? 'bg-amber-400' : 'bg-indigo-400';
@@ -2348,12 +2487,27 @@
         '🐠 아까 친 걸 또 치네 금붕어 등극 ㅋㅋㅋ',
         '🐠 혹시 방금 어항에서 나오셨어요?? ㅋㅋㅋㅋ'
       ];
+      const line = lines[Math.floor(Math.random() * lines.length)];
+      playTone(330, 0.09, 'triangle', 0.07, 0);
+      playTone(260, 0.14, 'triangle', 0.07, 0.09);
+
+      if (isMobileCompactView()) {
+        const bar = document.getElementById('lastGuessBar');
+        bar.classList.remove('hidden');
+        document.getElementById('lastGuessWord').textContent = word;
+        document.getElementById('lastGuessAuthor').textContent = author || '게스트';
+        document.getElementById('lastGuessScore').textContent = '중복!';
+        document.getElementById('lastGuessRank').innerHTML = '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-white/25 text-white">🐠 중복</span>';
+        applyLastGuessBarTheme({ bg: 'linear-gradient(135deg, #0284c7 0%, #4338ca 100%)', border: '#7dd3fc', reactText: line });
+        return;
+      }
+
       const popup = document.getElementById('roastPopup');
       const card = document.getElementById('roastCard');
       document.getElementById('roastWord').textContent = `"${word}" (중복)`;
       document.getElementById('roastAuthor').textContent = author || '게스트';
       document.getElementById('roastScore').textContent = '';
-      document.getElementById('roastLine').textContent = lines[Math.floor(Math.random() * lines.length)];
+      document.getElementById('roastLine').textContent = line;
 
       card.className = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 text-white';
       card.style.background = 'linear-gradient(135deg, #0284c7 0%, #4338ca 100%)';
@@ -2363,9 +2517,6 @@
       card.style.animation = 'none';
       void card.offsetWidth;
       card.style.animation = '';
-
-      playTone(330, 0.09, 'triangle', 0.07, 0);
-      playTone(260, 0.14, 'triangle', 0.07, 0.09);
 
       if (roastTimer) clearTimeout(roastTimer);
       roastTimer = setTimeout(() => popup.classList.add('hidden'), 2400);
@@ -2417,12 +2568,18 @@
         borderStyle = '#fde047';
       }
 
+      const chosenLine = lines[Math.floor(Math.random() * lines.length)];
+      if (isMobileCompactView()) {
+        applyLastGuessBarTheme({ bg: bgStyle, border: borderStyle, reactText: chosenLine });
+        return;
+      }
+
       const popup = document.getElementById('roastPopup');
       const card = document.getElementById('roastCard');
       document.getElementById('roastWord').textContent = `"${word}"`;
       document.getElementById('roastAuthor').textContent = author;
       document.getElementById('roastScore').textContent = `(${score.toFixed(1)}점)`;
-      document.getElementById('roastLine').textContent = lines[Math.floor(Math.random() * lines.length)];
+      document.getElementById('roastLine').textContent = chosenLine;
 
       card.className = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 text-white';
       card.style.background = bgStyle;
@@ -2798,6 +2955,36 @@
     window.addEventListener('DOMContentLoaded', () => {
       bindEvents();
       renderCoinAndFabUI();
+
+      // 모바일 가상 키보드 높이 연동 (visualViewport) + 화면 폭 변경 시 2열/1열 자동 전환
+      const appShell = document.querySelector('.app-shell');
+      const syncViewportHeight = () => {
+        if (!appShell) return;
+        if (window.visualViewport) {
+          const vv = window.visualViewport;
+          appShell.style.height = `${Math.round(vv.height)}px`;
+          const kbOpen = isMobileCompactView() && (window.innerHeight - vv.height > 110);
+          appShell.classList.toggle('keyboard-open', kbOpen);
+          if (kbOpen && window.scrollY !== 0) window.scrollTo(0, 0);
+        } else {
+          appShell.style.height = '';
+        }
+      };
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncViewportHeight);
+        window.visualViewport.addEventListener('scroll', syncViewportHeight);
+      }
+      let lastCompactFlag = isMobileCompactView();
+      window.addEventListener('resize', () => {
+        syncViewportHeight();
+        const nowCompact = isMobileCompactView();
+        if (nowCompact !== lastCompactFlag) {
+          lastCompactFlag = nowCompact;
+          renderGuessList();
+        }
+      });
+      syncViewportHeight();
+
       loadGameData();
     });
   </script>
