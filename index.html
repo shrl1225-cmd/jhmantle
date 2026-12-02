@@ -1618,16 +1618,29 @@
 
           if (state.mode === 'multi' && state.syncUrl) {
             if (isMe && prePickedNext) {
-              // 최대 1.8초만 서버 응답 대기 -> 응답이 늦거나 구버전이어도 무조건 다음 문제로 즉시 전환!
-              const timeout = new Promise(resolve => setTimeout(() => resolve(null), 1800));
-              const res = winSyncPromise ? await Promise.race([winSyncPromise, timeout]) : null;
+              const timeout = new Promise(resolve => setTimeout(() => resolve(null), 2000));
+              let res = winSyncPromise ? await Promise.race([winSyncPromise, timeout]) : null;
+              // 만약 서버가 win 요청에서 라운드를 안 올렸다면(구버전 Code.gs 등) 즉시 new_round로 강제 전환!
+              if (!res || !res.roundNum || res.roundNum <= finishedRound) {
+                res = await pushToSyncServer({
+                  type: 'new_round',
+                  expectedRound: finishedRound,
+                  roundNum: finishedRound + 1,
+                  answerWord: prePickedNext.word
+                });
+              }
               const nextRound = (res && res.roundNum && res.roundNum > finishedRound) ? res.roundNum : (finishedRound + 1);
               const serverNext = (res && res.answerWord && res.answerWord !== solvedWord) ? findAnswerByWord(res.answerWord) : null;
               state.roundNum = nextRound;
               loadSpecificAnswer(serverNext || prePickedNext);
             } else {
+              // 다른 유저: 잠금 해제 후 서버 새 라운드 조회 (아직 구버전이면 1.5초 뒤 한 번 더 자동 재조회)
               state.roundLocked = false;
+              cd.textContent = '이동 중...';
               await syncFromServerOnce(false);
+              if (state.roundNum <= finishedRound) {
+                setTimeout(() => { if (state.mode === 'multi') syncFromServerOnce(false); }, 1500);
+              }
             }
           } else {
             state.roundLocked = false;
