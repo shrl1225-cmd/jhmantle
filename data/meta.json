@@ -1,11 +1,11 @@
 {
   "vocabSize": 181163,
   "dim": 300,
-  "answerCount": 24767,
+  "answerCount": 24766,
+  "vectorChunks": 3,
   "levels": {
     "0": "초급",
     "1": "중급",
     "2": "고급"
-  },
-  "vectorChunks": 3
+  }
 }

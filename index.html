@@ -199,6 +199,11 @@
           <button id="menuRulesBtn" type="button" class="py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-extrabold border border-amber-200">💡 게임 팁</button>
         </div>
 
+        <button id="menuAdminBtn" type="button" class="hidden w-full py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-extrabold flex items-center justify-between">
+          <span>👑 관리자 도구 (방/라운드 초기화)</span>
+          <span class="text-[10px] bg-rose-600 text-white px-1.5 py-0.5 rounded-full">ADMIN</span>
+        </button>
+
         <div class="flex items-center justify-between pt-1 border-t border-slate-100 px-1">
           <button id="menuSoundBtn" type="button" class="text-xs font-bold text-slate-600 hover:text-slate-900">🔊 효과음: 켜짐</button>
           <button id="menuAuthBtn" type="button" class="text-xs font-extrabold text-indigo-600 hover:underline">로그인</button>
@@ -492,6 +497,35 @@
     </div>
   </div>
 
+  <!-- =========================================================
+       모달 6: 관리자 도구 (방 초기화 / 강제 스킵 / 랭킹 초기화)
+  ========================================================== -->
+  <div id="adminModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-rose-700">👑 관리자 도구</h3>
+        <button id="btnCloseAdmin" type="button" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        같이하기 상시 방의 서버 라운드를 제어합니다. 모든 접속 유저에게 2.5초 내 즉시 반영됩니다.
+      </p>
+      <div class="space-y-2">
+        <button id="btnAdminResetRoom" type="button" class="w-full py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold text-left flex items-center justify-between">
+          <span>🔄 방 & 라운드 #1로 초기화 (새 단어 출제)</span>
+          <span>실행</span>
+        </button>
+        <button id="btnAdminSkipRound" type="button" class="w-full py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold text-left flex items-center justify-between">
+          <span>⏭️ 현재 문제 강제 패스 (다음 라운드)</span>
+          <span>실행</span>
+        </button>
+        <button id="btnAdminClearRank" type="button" class="w-full py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold text-left flex items-center justify-between">
+          <span>🧹 같이하기 랭킹·명예의 전당 전체 초기화</span>
+          <span>실행</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- 토스트 알림 -->
   <div id="toast" class="fixed top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 whitespace-nowrap"></div>
 
@@ -500,6 +534,7 @@
        1. 상수 및 유틸리티
     ============================================================ */
     const DEFAULT_SYNC_URL = ''; // 기본 동기화 서버 URL이 있으면 여기에 입력
+    const ADMIN_IDS = ['종호띠', 'admin']; // 관리자 권한 아이디 목록
     const POLL_INTERVAL_MS = 2500;
     const CHOSUNG = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
     const LEVEL_LABELS = { 0: '초급', 1: '중급', 2: '고급' };
@@ -733,7 +768,8 @@
 
       mode: 'solo',          // 'solo' | 'multi'
       soloTier: 'beginner',  // 'beginner' | 'intermediate' | 'master'
-      roundNum: 1,
+      roundNum: 1,           // 현재 화면 표시 라운드 (혼자하기=로컬, 같이하기=서버 절대 기준)
+      soloRoundNum: 1,       // 혼자하기 전용 라운드
       roundStartTs: Date.now(),
       currentAnswer: null,
       currentSims: null,
@@ -889,12 +925,17 @@
           return;
         }
 
-        // 서버의 현재 방 단어와 다르면 서버 방에 그대로 합류!
-        if (!state.currentAnswer || state.currentAnswer.word !== data.answerWord || state.roundNum !== (data.roundNum || 1)) {
+        // 서버의 라운드 번호와 단어를 100% 절대 기준으로 동기화!
+        const serverRound = Number(data.roundNum) || 1;
+        if (state.roundNum !== serverRound || !state.currentAnswer || state.currentAnswer.word !== data.answerWord) {
           const matched = findAnswerByWord(data.answerWord);
           if (matched) {
-            state.roundNum = data.roundNum || 1;
+            state.roundNum = serverRound;
             loadSpecificAnswer(matched);
+          } else {
+            // 서버 단어가 현재 vocab에 없더라도 라운드 번호는 일치시키고 안내
+            state.roundNum = serverRound;
+            resetTickerNormal();
           }
         }
 
@@ -1118,19 +1159,31 @@
     function getWordScore(word) {
       if (word === state.currentAnswer.word) return { valid: true, score: 100.0, rank: 0, isAnswer: true };
       if (state.isRealData) {
+        // 1단계: 정확히 일치
         let matchedWord = word;
         let idx = state.wordToIdx.get(matchedWord);
-        // 사전에 바로 없을 때: 흔한 활용형(~하네/~해요/~해서/~한 -> ~하다) 및 조사 제거 보정
-        if (idx === undefined && word.length >= 2) {
+        if (idx !== undefined) {
+          return { valid: true, score: state.currentSims[idx], rank: state.currentRanks.get(matchedWord) || null, isAnswer: false };
+        }
+
+        // 2단계: 활용형(~하네/~해요/~했다/~는 등 -> ~하다/~다) 및 조사 제거 보정
+        if (word.length >= 2) {
           const candidates = [];
-          const verbEnds = ['하네', '해요', '해서', '하고', '하니', '하면', '하는', '했다', '했어', '한', '해'];
-          for (const end of verbEnds) {
+          const haEnds = ['하네요', '합니다', '하는데', '하면서', '하니까', '하네', '해요', '해서', '하고', '하니', '하면', '하는', '했다', '했어', '했던', '할게', '한', '해', '함', '할'];
+          for (const end of haEnds) {
             if (word.endsWith(end) && word.length > end.length) {
-              candidates.push(word.slice(0, -end.length) + '하다');
-              candidates.push(word.slice(0, -end.length));
+              const stem = word.slice(0, -end.length);
+              candidates.push(stem + '하다', stem);
             }
           }
-          const josaEnds = ['에서', '으로', '부터', '까지', '처럼', '은', '는', '이', '가', '을', '를', '에', '도', '만', '와', '과'];
+          const verbEnds = ['네요', '어요', '아요', '여서', '어서', '아서', '는데', '면서', '니까', '네', '요', '고', '면', '니', '지', '서', '어', '아', '는', '은', '다'];
+          for (const end of verbEnds) {
+            if (word.endsWith(end) && word.length > end.length) {
+              const stem = word.slice(0, -end.length);
+              candidates.push(stem + '다', stem);
+            }
+          }
+          const josaEnds = ['에서는', '으로는', '에게서', '에서도', '에서', '으로', '에게', '한테', '부터', '까지', '처럼', '보다', '마다', '이랑', '하고', '은', '는', '이', '가', '을', '를', '에', '도', '만', '와', '과', '의', '로', '랑'];
           for (const j of josaEnds) {
             if (word.endsWith(j) && word.length > j.length) {
               candidates.push(word.slice(0, -j.length));
@@ -1138,11 +1191,50 @@
           }
           for (const c of candidates) {
             const ci = state.wordToIdx.get(c);
-            if (ci !== undefined) { idx = ci; matchedWord = c; break; }
+            if (ci !== undefined) {
+              return { valid: true, score: state.currentSims[ci], rank: state.currentRanks.get(c) || null, isAnswer: false };
+            }
           }
         }
-        if (idx === undefined) return { valid: false };
-        return { valid: true, score: state.currentSims[idx], rank: state.currentRanks.get(matchedWord) || null, isAnswer: false };
+
+        // 3단계: 복합어 분할 근사 점수 (예: '초코우유' -> '초코' + '우유' 유사도 평균)
+        if (/^[가-힣]{2,12}$/.test(word)) {
+          // 3-1) 정확한 2분할 (앞+뒤 둘 다 사전에 있는 경우 최우선)
+          for (let k = 1; k < word.length; k++) {
+            const left = word.slice(0, k);
+            const right = word.slice(k);
+            const li = state.wordToIdx.get(left);
+            const ri = state.wordToIdx.get(right);
+            if (li !== undefined && ri !== undefined) {
+              const avgScore = (state.currentSims[li] + state.currentSims[ri]) / 2;
+              return { valid: true, score: avgScore, rank: null, isAnswer: false };
+            }
+          }
+          // 3-2) 내부에 포함된 사전 단어들(긴 것 우선, 최대 3개)의 유사도 평균
+          const foundParts = [];
+          const usedSpan = new Array(word.length).fill(false);
+          for (let len = Math.min(word.length - 1, 6); len >= 2; len--) {
+            for (let start = 0; start <= word.length - len; start++) {
+              let overlap = false;
+              for (let p = start; p < start + len; p++) if (usedSpan[p]) { overlap = true; break; }
+              if (overlap) continue;
+              const sub = word.slice(start, start + len);
+              const si = state.wordToIdx.get(sub);
+              if (si !== undefined) {
+                foundParts.push(state.currentSims[si]);
+                for (let p = start; p < start + len; p++) usedSpan[p] = true;
+                if (foundParts.length >= 3) break;
+              }
+            }
+            if (foundParts.length >= 3) break;
+          }
+          if (foundParts.length > 0) {
+            const avgScore = foundParts.reduce((a, b) => a + b, 0) / foundParts.length;
+            return { valid: true, score: avgScore, rank: null, isAnswer: false };
+          }
+        }
+
+        return { valid: false };
       } else {
         if (!/^[가-힣]{1,8}$/.test(word)) return { valid: false };
         const known = state.currentAnswer.demoSims[word];
@@ -1156,7 +1248,12 @@
 
     function startNewRound(isInitial = false, pushNewRound = false) {
       if (state.celebrationTimer) { clearInterval(state.celebrationTimer); state.celebrationTimer = null; }
-      if (!isInitial) state.roundNum += 1;
+      if (state.mode === 'solo') {
+        if (!isInitial) state.soloRoundNum += 1;
+        state.roundNum = state.soloRoundNum;
+      } else {
+        if (!isInitial) state.roundNum += 1;
+      }
 
       state.currentAnswer = pickNextAnswer();
       computeRoundSimilarities(state.currentAnswer);
@@ -1723,6 +1820,8 @@
       document.getElementById('coinCount').textContent = state.coins.toLocaleString();
       document.getElementById('bestRankText').textContent = state.bestRank === null ? '-' : `${state.bestRank}위`;
       document.getElementById('menuAuthBtn').textContent = state.user.loggedIn ? `${state.user.id} (변경)` : '로그인';
+      const isAdmin = state.user.loggedIn && ADMIN_IDS.includes(state.user.id);
+      document.getElementById('menuAdminBtn').classList.toggle('hidden', !isAdmin);
 
       // 지정 힌트 버튼 설명 & 잠금 상태
       const lenOk = isRankUnlocked(100), defOk = isRankUnlocked(30), choOk = isRankUnlocked(10);
@@ -2020,6 +2119,62 @@
       document.getElementById('btnCloseAuth').addEventListener('click', () => document.getElementById('authModal').classList.add('hidden'));
       document.getElementById('btnCloseSync').addEventListener('click', () => document.getElementById('syncModal').classList.add('hidden'));
       document.getElementById('btnCloseRules').addEventListener('click', () => document.getElementById('rulesModal').classList.add('hidden'));
+      document.getElementById('menuAdminBtn').addEventListener('click', () => {
+        state.leftMenuOpen = false; renderLeftMenuState();
+        document.getElementById('adminModal').classList.remove('hidden');
+      });
+      document.getElementById('btnCloseAdmin').addEventListener('click', () => document.getElementById('adminModal').classList.add('hidden'));
+
+      document.getElementById('btnAdminResetRoom').addEventListener('click', async () => {
+        const fresh = pickNextAnswer();
+        if (state.syncUrl) {
+          const res = await pushToSyncServer({ type: 'admin_reset_room', adminId: state.user.id, answerWord: fresh.word });
+          if (res && res.ok) {
+            state.roundNum = 1;
+            if (state.mode === 'multi') loadSpecificAnswer(fresh);
+            document.getElementById('adminModal').classList.add('hidden');
+            showToast('👑 방이 ROUND #1로 초기화되었습니다!');
+          } else {
+            showToast((res && res.error) || '서버 초기화 실패 (Code.gs 새 버전 배포 확인)');
+          }
+        } else {
+          state.roundNum = 1;
+          loadSpecificAnswer(fresh);
+          document.getElementById('adminModal').classList.add('hidden');
+          showToast('방이 ROUND #1로 초기화되었습니다!');
+        }
+      });
+
+      document.getElementById('btnAdminSkipRound').addEventListener('click', async () => {
+        const fresh = pickNextAnswer();
+        if (state.syncUrl) {
+          const res = await pushToSyncServer({ type: 'admin_skip_round', adminId: state.user.id, answerWord: fresh.word });
+          if (res && res.ok) {
+            state.roundNum = res.roundNum || (state.roundNum + 1);
+            if (state.mode === 'multi') loadSpecificAnswer(fresh);
+            document.getElementById('adminModal').classList.add('hidden');
+            showToast(`👑 강제 패스! ROUND #${state.roundNum} 시작`);
+          } else {
+            showToast((res && res.error) || '서버 강제 패스 실패');
+          }
+        } else {
+          startNewRound(false, false);
+          document.getElementById('adminModal').classList.add('hidden');
+        }
+      });
+
+      document.getElementById('btnAdminClearRank').addEventListener('click', async () => {
+        state.multiRecords = [];
+        safeSet('deepmantle_multi_records', []);
+        if (state.syncUrl) {
+          const res = await pushToSyncServer({ type: 'admin_clear_ranking', adminId: state.user.id });
+          if (res && res.ok) showToast('👑 서버 랭킹이 전체 초기화되었습니다!');
+          else showToast((res && res.error) || '서버 랭킹 초기화 실패');
+        } else {
+          showToast('로컬 랭킹이 초기화되었습니다.');
+        }
+        document.getElementById('adminModal').classList.add('hidden');
+      });
 
       // 로그인 / 회원가입 탭 전환
       const setAuthTab = (mode) => {
