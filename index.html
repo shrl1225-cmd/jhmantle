@@ -146,10 +146,23 @@
       </div>
     </main>
 
-    <!-- 5. 비동기 룰렛 회전 상태 플로팅 칩 (게임을 절대 막지 않음!) -->
-    <div id="rouletteFloatingChip" class="hidden absolute right-3.5 bottom-[140px] z-30 bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-3.5 py-2 rounded-2xl shadow-lg border border-white/20 max-w-[230px]">
-      <div id="rouletteFloatTitle" class="text-xs font-extrabold roulette-spin">🎲 룰렛 돌아가는 중...</div>
-      <div id="rouletteFloatSub" class="text-[10px] text-indigo-100 mt-0.5">계속 단어를 입력하셔도 됩니다</div>
+    <!-- 4-B. 같이하기 전용 실시간 리액션/고로시 중앙 팝업 (클릭 통과, 입력 방해 없음) -->
+    <div id="roastPopup" class="hidden absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-1/2 z-40 pointer-events-none w-[82%] max-w-[320px]">
+      <div id="roastCard" class="fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-slate-900/90 text-white border-white/25 backdrop-blur-sm">
+        <div class="text-xs font-bold text-slate-300">
+          <span id="roastWord" class="text-amber-300 font-extrabold text-sm">"단어"</span>
+          <span> - </span>
+          <span id="roastAuthor" class="text-white font-extrabold">유저명</span>
+          <span id="roastScore" class="ml-1 text-[11px] text-slate-400"></span>
+        </div>
+        <div id="roastLine" class="text-base font-extrabold mt-1 tracking-tight text-white">?ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ</div>
+      </div>
+    </div>
+
+    <!-- 5. 비동기 룰렛 회전 상태 플로팅 배너 (게임을 막지 않고 선명하게 결과 표시) -->
+    <div id="rouletteFloatingChip" class="hidden absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 border-white/40 w-[260px] text-center pointer-events-none">
+      <div id="rouletteFloatTitle" class="text-sm font-extrabold roulette-spin">🎲 룰렛 돌아가는 중...</div>
+      <div id="rouletteFloatSub" class="text-[11px] text-indigo-100 mt-0.5 font-semibold">계속 단어를 입력하셔도 됩니다</div>
     </div>
 
     <!-- 5-B. 하단 중앙 플로팅 접속 유저 토글 (같이하기 전용 — 메뉴와 코인 버튼 사이 빈 공간 활용!) -->
@@ -1506,10 +1519,14 @@
         }
       }
 
+      const prevMaxScore = state.guesses.length > 0 ? state.guesses[0].score : null;
       const displayAuthor = authorName || (state.user.loggedIn ? state.user.id : '게스트');
       const entry = { word, score: res.score, rank: res.rank, author: displayAuthor, isMe, isAnswer: res.isAnswer, ts: Date.now() };
       state.guesses.push(entry);
       state.guesses.sort((a, b) => b.score - a.score);
+      if (!res.isAnswer && state.mode === 'multi') {
+        triggerMultiRoastPopup(word, displayAuthor, res.score, prevMaxScore);
+      }
 
       if (displayAuthor !== '🤝 협동힌트' && state.mode === 'multi') {
         touchOnlineUser(displayAuthor, word, res.score);
@@ -2083,7 +2100,7 @@
       const chip = document.getElementById('rouletteFloatingChip');
       const title = document.getElementById('rouletteFloatTitle');
       const sub = document.getElementById('rouletteFloatSub');
-      chip.classList.remove('hidden');
+      chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 border-white/40 w-[260px] text-center pointer-events-none';
       title.classList.add('roulette-spin');
       sub.textContent = '계속 단어를 입력하셔도 됩니다!';
 
@@ -2099,33 +2116,42 @@
         state.rouletteSpinning = false;
 
         if (state.roundNum !== spinRoundId) {
-          state.coins += 3;
-          saveAccountCoins();
+          if (!useSoloFreeSpin) {
+            state.coins += 3;
+            saveAccountCoins();
+          }
           chip.classList.add('hidden');
           renderCoinAndFabUI();
           return;
         }
 
         let bust = false;
+        const outcomeName = outcome === 'length' ? '글자 수' : (outcome === 'def' ? '뜻 힌트' : '초성 힌트');
         if (outcome === 'length') { if (state.unlockedLength) bust = true; else state.unlockedLength = true; }
         else if (outcome === 'chosung') { if (state.unlockedChosung) bust = true; else state.unlockedChosung = true; }
         else if (outcome === 'def') { if (state.defHintCount >= MAX_DEF_HINTS) bust = true; else state.defHintCount += 1; }
 
         if (bust) {
           sfxBust();
-          title.textContent = '💥 꽝! (중복 힌트)';
-          sub.textContent = '이미 열린 힌트라 코인 환급 없음';
-          showToast('💥 룰렛 꽝! 이미 열린 힌트가 나왔어요.');
+          chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 bg-rose-600 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 border-white/40 w-[260px] text-center pointer-events-none';
+          title.textContent = `💥 꽝! (${outcomeName} 중복)`;
+          sub.textContent = '이미 열려 있는 힌트여서 환급 없음';
+          showToast(`💥 룰렛 꽝! 이미 열린 ${outcomeName}이(가) 나왔어요.`);
         } else {
           playTone(880, 0.15, 'triangle', 0.1, 0);
-          title.textContent = outcome === 'length' ? '📏 글자 수 당첨!' : outcome === 'def' ? `💡 뜻 ${state.defHintCount}/5 당첨!` : '🔥 8% 초성 당첨!';
-          sub.textContent = '상단에 힌트가 공개되었습니다!';
+          chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 border-white/40 w-[260px] text-center pointer-events-none';
+          title.textContent = outcome === 'length'
+            ? `🎉 📏 글자 수 당첨! (${state.currentAnswer.word.length}자)`
+            : outcome === 'def'
+            ? `🎉 💡 뜻 힌트 ${state.defHintCount}/5 당첨!`
+            : `🔥 8% 초성 당첨! (${getChosung(state.currentAnswer.word)})`;
+          sub.textContent = '상단 힌트 영역에 공개되었습니다!';
           syncHintsToRoom();
           showToast(title.textContent);
         }
         renderHintsUI();
-        setTimeout(() => { if (!state.rouletteSpinning) chip.classList.add('hidden'); }, 2200);
-      }, 2000);
+        setTimeout(() => { if (!state.rouletteSpinning) chip.classList.add('hidden'); }, 3500);
+      }, 1800);
     }
 
     /* ============================================================
@@ -2293,6 +2319,64 @@
           </div>`).join('')
         : '<div class="p-5 text-center text-slate-400">아직 맞힌 문제가 없습니다.</div>';
       document.getElementById('profileModal').classList.remove('hidden');
+    }
+
+    let roastTimer = null;
+    function triggerMultiRoastPopup(word, author, score, prevMaxScore) {
+      if (state.mode !== 'multi' || !author || author === '🤝 협동힌트' || state.roundLocked) return;
+      if (prevMaxScore === null) return; // 첫 단어는 비교 기준이 없으므로 패스
+
+      const diff = prevMaxScore - score;
+      let lines, cardStyle;
+
+      if (diff <= -15) {
+        // 대폭 떡상 (+15점 이상 점프!)
+        const jump = Math.abs(diff).toFixed(1);
+        lines = [`🚀 +${jump}점 대떡상!! 캐리 미쳤다!!`, `🔥 +${jump}점 수직상승!! 다 비켜!!`, `👑 +${jump}점 갱신!! 천재 등장 ㄷㄷ`];
+        cardStyle = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-gradient-to-r from-amber-500 to-emerald-600 text-white border-yellow-200 backdrop-blur-sm';
+      } else if (diff < 0) {
+        // 일반 최고점 경신!
+        const jump = Math.abs(diff).toFixed(1);
+        lines = [`오오!! +${jump}점 1등 경신!! 🔥`, `굿굿!! +${jump}점 더 가까워졌다! 👀`, `나이스~ +${jump}점 위로 치고 올라감!`];
+        cardStyle = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-emerald-700/95 text-white border-emerald-300 backdrop-blur-sm';
+      } else if (diff < 8) {
+        // 구간 1: 아주 근접
+        lines = ['오 꽤 근접했는데? 아깝다ㅋㅋ', '살짝 아쉽네~ 한 끗 차이!', '어어 근처까지 왔어!! 👀'];
+        cardStyle = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-indigo-900/92 text-white border-indigo-300 backdrop-blur-sm';
+      } else if (diff < 20) {
+        // 구간 2: 살짝 빗나감
+        lines = ['음... 거기 아닌 것 같은데? 🤔', '방향이 살짝 샜는데요?ㅋㅋ', '그쪽 길 아닌 거 같은데...?'];
+        cardStyle = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-slate-900/92 text-white border-amber-300/60 backdrop-blur-sm';
+      } else if (diff < 35) {
+        // 구간 3: 꽤 빗나감
+        lines = ['아니 그걸 왜 쳐요 ㅋㅋㅋㅋ', '지금 다른 게임 하시는 중? 😂', '갑자기 분위기가 차가워졌는데요ㅋㅋ'];
+        cardStyle = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-slate-900/95 text-white border-orange-400/70 backdrop-blur-sm';
+      } else if (diff < 55) {
+        // 구간 4: 완전 산으로 감
+        lines = ['?ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ', '혹시 방금 눈 감고 쳤어요? 👀', '뇌가 잠시 외출하신 듯 ㅋㅋㅋㅋ'];
+        cardStyle = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-rose-950/95 text-white border-rose-400 backdrop-blur-sm';
+      } else {
+        // 구간 5: 우주 끝까지 빗나감
+        lines = ['이건 진짜 레전드 헛다리 ㅋㅋㅋㅋㅋ', '정답이랑 지구 반대편인데요?? 💀', '??ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ 뭐임??'];
+        cardStyle = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-rose-700/95 text-white border-yellow-300 backdrop-blur-sm';
+      }
+
+      const popup = document.getElementById('roastPopup');
+      const card = document.getElementById('roastCard');
+      document.getElementById('roastWord').textContent = `"${word}"`;
+      document.getElementById('roastAuthor').textContent = author;
+      document.getElementById('roastScore').textContent = `(${score.toFixed(1)}점)`;
+      document.getElementById('roastLine').textContent = lines[Math.floor(Math.random() * lines.length)];
+
+      card.className = cardStyle;
+      popup.classList.remove('hidden');
+      // 재애니메이션 트리거
+      card.style.animation = 'none';
+      void card.offsetWidth;
+      card.style.animation = '';
+
+      if (roastTimer) clearTimeout(roastTimer);
+      roastTimer = setTimeout(() => popup.classList.add('hidden'), 2200);
     }
 
     let toastTimer = null;
