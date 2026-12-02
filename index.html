@@ -22,10 +22,11 @@
     .app-shell {
       height: 100dvh;
       width: 100%;
-      max-width: 520px;
+      max-width: 600px;
       min-width: 0;
       display: flex;
       flex-direction: column;
+      margin: 0 auto;
       background: #ffffff;
       box-shadow: 0 0 30px rgba(15, 23, 42, 0.06);
       position: relative;
@@ -63,19 +64,7 @@
   </style>
 </head>
 <body>
-  <div class="h-[100dvh] w-full flex justify-center bg-slate-100 overflow-hidden">
-    <!-- 좌측: 같이하기 접속 유저 & 최근 입력 단어 상시 패널 -->
-    <aside id="onlineUsersSidebar" class="hidden w-28 sm:w-44 shrink-0 bg-white border-r border-slate-200 flex-col h-full">
-      <div class="px-2.5 py-2.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-        <div class="flex items-center gap-1.5 min-w-0">
-          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-          <h2 class="text-[11px] font-extrabold text-slate-800 truncate">접속 <span id="onlineCountLabel" class="text-indigo-600">1</span>명</h2>
-        </div>
-      </div>
-      <div id="onlineUsersList" class="flex-1 overflow-y-auto guess-scroll p-2 space-y-1.5 text-[11px]"></div>
-    </aside>
-
-    <div class="app-shell flex-1">
+  <div class="app-shell">
 
     <!-- 1. 최상단 전광판 (게임을 가리지 않는 1줄 전용 바) -->
     <div id="topTicker" class="shrink-0 w-full bg-slate-900 text-white px-3 py-2 flex items-center justify-between gap-2 transition-colors duration-300">
@@ -163,6 +152,25 @@
     <div id="rouletteFloatingChip" class="hidden absolute right-3.5 bottom-[140px] z-30 bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-3.5 py-2 rounded-2xl shadow-lg border border-white/20 max-w-[230px]">
       <div id="rouletteFloatTitle" class="text-xs font-extrabold roulette-spin">🎲 룰렛 돌아가는 중...</div>
       <div id="rouletteFloatSub" class="text-[10px] text-indigo-100 mt-0.5">계속 단어를 입력하셔도 됩니다</div>
+    </div>
+
+    <!-- 5-B. 하단 중앙 플로팅 접속 유저 토글 (같이하기 전용 — 메뉴와 코인 버튼 사이 빈 공간 활용!) -->
+    <div id="centerOnlineWrap" class="hidden absolute left-1/2 -translate-x-1/2 bottom-[74px] z-30 flex flex-col items-center w-[calc(100%-28px)] max-w-[340px] pointer-events-none">
+      <!-- 펼쳐지는 접속 유저 & 최근 단어 카드 -->
+      <div id="onlineUsersPanel" class="hidden fab-pop pointer-events-auto mb-2 w-full bg-white/95 backdrop-blur-sm rounded-2xl shadow-xl border border-slate-200 p-2.5 max-h-44 overflow-y-auto guess-scroll">
+        <div class="flex items-center justify-between px-1 pb-1.5 mb-1.5 border-b border-slate-100 text-[11px]">
+          <span class="font-extrabold text-slate-700">👥 접속 유저 & 최근 입력</span>
+          <button id="btnHideOnlinePanel" type="button" class="text-slate-400 hover:text-slate-700 font-bold">접기 ▼</button>
+        </div>
+        <div id="onlineUsersList" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]"></div>
+      </div>
+
+      <!-- 중앙 토글 칩 버튼 -->
+      <button id="btnToggleOnlinePanel" type="button" class="pointer-events-auto h-10 px-3.5 rounded-full bg-white hover:bg-slate-50 border border-slate-300 shadow-md flex items-center gap-1.5 text-xs font-extrabold text-slate-800 active:scale-95 transition-transform">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span>접속 <strong id="onlineCountLabel" class="text-indigo-600">1</strong>명</span>
+        <span id="onlineToggleArrow" class="text-[10px] text-slate-400">▲</span>
+      </button>
     </div>
 
     <!-- 6. 좌측 하단 플로팅 메뉴 (접고 꺼내기) -->
@@ -288,7 +296,6 @@
         </button>
       </form>
     </footer>
-  </div>
   </div>
 
   <!-- =========================================================
@@ -445,10 +452,13 @@
         <button id="btnCloseRules" type="button" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
       </div>
       <div class="p-4 overflow-y-auto space-y-3">
-        <div class="bg-indigo-50 rounded-xl p-3 border border-indigo-200 space-y-1">
+        <div class="bg-indigo-50 rounded-xl p-3 border border-indigo-200 space-y-1.5">
           <div class="font-extrabold text-indigo-950">🎯 기본 플레이 방법</div>
           <p class="text-slate-700 leading-relaxed">
             정답 단어와 <strong>의미가 가까운 연관어</strong>를 입력해 점수를 올려가는 게임입니다. 상단의 <strong>목표단어 점수</strong>(1위 연관어 점수)에 가까워질수록 정답이 바로 코앞이라는 뜻이에요!
+          </p>
+          <p class="text-slate-700 leading-relaxed">
+            • <strong>빈도 점수 (1~100점):</strong> 고수·같이하기 모드에 표시되며, <strong>100점에 가까울수록 일상에서 자주 쓰이는 쉬운 단어</strong>이고 숫자가 낮을수록 드물고 희귀한 단어입니다.
           </p>
         </div>
 
@@ -463,7 +473,7 @@
         </div>
 
         <div class="bg-amber-50 rounded-xl p-3 border border-amber-200 space-y-1.5">
-          <div class="font-extrabold text-amber-950">🪙 코인 얻는 법 (혼자 중수·고수 / 같이하기)</div>
+          <div class="font-extrabold text-amber-950"><svg class="coin-icon w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#F59E0B" stroke="#B45309" stroke-width="1.8"/><circle cx="12" cy="12" r="7" fill="#FCD34D"/><text x="12" y="16" text-anchor="middle" font-size="11" font-weight="800" fill="#92400E">C</text></svg> 코인 얻는 법 (혼자 중수·고수 / 같이하기)</div>
           <div class="flex justify-between text-slate-700"><span>신규 가입 / 기본 정답</span><strong>5C / +1C</strong></div>
           <div class="flex justify-between text-slate-700"><span>연속 정답 보너스 (기본 포함 최대 2C)</span><strong class="text-rose-600">+1C</strong></div>
           <div class="flex justify-between text-slate-700"><span>10회 미만(5~9회) / 5회 미만(2~4회)</span><strong class="text-indigo-600">+1C / +2C</strong></div>
@@ -747,6 +757,7 @@
       // 플로팅 UI 상태
       leftMenuOpen: false,
       coinMenuState: 'closed', // 'closed' | 'main' | 'specific'
+      onlinePanelOpen: false,
 
       authMode: 'login', // 'login' | 'signup'
       user: safeGet('deepmantle_user', { id: '게스트', loggedIn: false }),
@@ -850,6 +861,67 @@
     /* ============================================================
        6. 같이하기 서버 폴링 동기화 (2.5초 주기 업로드 & 리딩)
     ============================================================ */
+    async function syncFromServerOnce(allowInitIfEmpty = false) {
+      if (!state.syncUrl || state.mode !== 'multi' || state.roundLocked) return;
+      try {
+        const myName = state.user.loggedIn ? state.user.id : '게스트';
+        const sep = state.syncUrl.includes('?') ? '&' : '?';
+        const res = await fetch(`${state.syncUrl}${sep}me=${encodeURIComponent(myName)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+
+        // 서버에 아직 진행 중인 단어가 전혀 없을 때만 최초 방 개설 (기존 방 덮어쓰기 절대 금지!)
+        if (!data.answerWord) {
+          if (allowInitIfEmpty) {
+            const firstAns = pickNextAnswer();
+            state.roundNum = 1;
+            loadSpecificAnswer(firstAns);
+            await pushToSyncServer({ type: 'init_round', roundNum: 1, answerWord: firstAns.word });
+          }
+          return;
+        }
+
+        // 서버의 현재 방 단어와 다르면 서버 방에 그대로 합류!
+        if (!state.currentAnswer || state.currentAnswer.word !== data.answerWord || state.roundNum !== (data.roundNum || 1)) {
+          const matched = findAnswerByWord(data.answerWord);
+          if (matched) {
+            state.roundNum = data.roundNum || 1;
+            loadSpecificAnswer(matched);
+          }
+        }
+
+        if (Array.isArray(data.guesses)) {
+          data.guesses.forEach(g => {
+            if (g.word && !state.guesses.some(x => x.word === g.word)) {
+              submitWord(g.word, g.author || '친구', false, false);
+            }
+          });
+        }
+        if (Array.isArray(data.passVoters)) {
+          data.passVoters.forEach(v => {
+            if (!state.passVoters.has(v)) registerPassVote(v, false);
+          });
+        }
+        if (data.hints) {
+          applySharedHints(data.hints, data.hints.lastBy || null);
+        }
+        if (typeof data.multiBoostCharge === 'number') {
+          state.multiBoostCharge = Math.min(5, Math.max(0, data.multiBoostCharge));
+          renderMultiBoostChip();
+        }
+        if (data.presence && typeof data.presence === 'object') {
+          Object.entries(data.presence).forEach(([uname, ts]) => {
+            touchOnlineUser(uname, null, null, ts);
+          });
+          renderOnlineUsers();
+        }
+        if (Array.isArray(data.multiRecords)) {
+          state.multiRecords = data.multiRecords;
+          safeSet('deepmantle_multi_records', state.multiRecords);
+        }
+      } catch (e) {}
+    }
+
     function startSyncPolling() {
       if (state.pollTimer) clearInterval(state.pollTimer);
       const st = document.getElementById('syncStatusText');
@@ -858,52 +930,7 @@
         return;
       }
       st.textContent = `연결됨: ${state.syncUrl} (2.5초 주기 업로드/리딩)`;
-      state.pollTimer = setInterval(async () => {
-        if (state.mode !== 'multi' || state.roundLocked) return;
-        try {
-          const myName = state.user.loggedIn ? state.user.id : '게스트';
-          const sep = state.syncUrl.includes('?') ? '&' : '?';
-          const res = await fetch(`${state.syncUrl}${sep}me=${encodeURIComponent(myName)}`);
-          if (!res.ok) return;
-          const data = await res.json();
-          if (data.answerWord && (!state.currentAnswer || state.currentAnswer.word !== data.answerWord)) {
-            const matched = findAnswerByWord(data.answerWord);
-            if (matched) {
-              state.roundNum = data.roundNum || state.roundNum;
-              loadSpecificAnswer(matched);
-            }
-          }
-          if (Array.isArray(data.guesses)) {
-            data.guesses.forEach(g => {
-              if (g.word && !state.guesses.some(x => x.word === g.word)) {
-                submitWord(g.word, g.author || '친구', false, false);
-              }
-            });
-          }
-          if (Array.isArray(data.passVoters)) {
-            data.passVoters.forEach(v => {
-              if (!state.passVoters.has(v)) registerPassVote(v, false);
-            });
-          }
-          if (data.hints) {
-            applySharedHints(data.hints, data.hints.lastBy || null);
-          }
-          if (typeof data.multiBoostCharge === 'number') {
-            state.multiBoostCharge = Math.min(5, Math.max(0, data.multiBoostCharge));
-            renderMultiBoostChip();
-          }
-          if (data.presence && typeof data.presence === 'object') {
-            Object.entries(data.presence).forEach(([uname, ts]) => {
-              touchOnlineUser(uname, null, null, ts);
-            });
-            renderOnlineUsers();
-          }
-          if (Array.isArray(data.multiRecords)) {
-            state.multiRecords = data.multiRecords;
-            safeSet('deepmantle_multi_records', state.multiRecords);
-          }
-        } catch (e) {}
-      }, POLL_INTERVAL_MS);
+      state.pollTimer = setInterval(() => syncFromServerOnce(false), POLL_INTERVAL_MS);
     }
 
     async function pushToSyncServer(payload) {
@@ -1114,7 +1141,7 @@
       }
     }
 
-    function startNewRound(isInitial = false) {
+    function startNewRound(isInitial = false, pushNewRound = false) {
       if (state.celebrationTimer) { clearInterval(state.celebrationTimer); state.celebrationTimer = null; }
       if (!isInitial) state.roundNum += 1;
 
@@ -1169,8 +1196,13 @@
       renderHintsUI();
       renderGuessList();
       renderCoinAndFabUI();
-      if (state.mode === 'multi' && state.syncUrl && !isInitial) {
-        pushToSyncServer({ type: 'new_round', roundNum: state.roundNum, answerWord: state.currentAnswer.word });
+      if (state.mode === 'multi' && state.syncUrl && pushNewRound) {
+        pushToSyncServer({
+          type: 'new_round',
+          expectedRound: state.roundNum - 1,
+          roundNum: state.roundNum,
+          answerWord: state.currentAnswer.word
+        });
       }
     }
 
@@ -1340,7 +1372,12 @@
         if (secLeft <= 0) {
           clearInterval(state.celebrationTimer);
           state.celebrationTimer = null;
-          startNewRound(false);
+          if (state.mode === 'multi' && state.syncUrl) {
+            if (isMe) startNewRound(false, true);
+            else syncFromServerOnce(false);
+          } else {
+            startNewRound(false, false);
+          }
         } else {
           cd.textContent = `${secLeft}초`;
         }
@@ -1399,7 +1436,7 @@
         state.streak = 0;
         safeSet('deepmantle_streak', 0);
         showToast(`패스 3명 달성! 정답은 '${ans}'였습니다.`);
-        startNewRound(false);
+        startNewRound(false, broadcast);
       } else {
         showToast(`${voter}님 패스 투표 (${state.passVoters.size}/${MULTI_PASS_REQUIRED})`);
       }
@@ -1417,16 +1454,17 @@
     }
 
     function renderOnlineUsers() {
-      const sidebar = document.getElementById('onlineUsersSidebar');
+      const wrap = document.getElementById('centerOnlineWrap');
+      const panel = document.getElementById('onlineUsersPanel');
+      const arrow = document.getElementById('onlineToggleArrow');
       if (state.mode !== 'multi') {
-        sidebar.classList.add('hidden');
-        sidebar.classList.remove('flex');
+        wrap.classList.add('hidden');
         return;
       }
 
-      // 같이하기 모드에서는 좌측 탭 상시 표시
-      sidebar.classList.remove('hidden');
-      sidebar.classList.add('flex');
+      wrap.classList.remove('hidden');
+      panel.classList.toggle('hidden', !state.onlinePanelOpen);
+      arrow.textContent = state.onlinePanelOpen ? '▼' : '▲';
 
       const myName = state.user.loggedIn ? state.user.id : '게스트';
       if (!state.onlineUsers[myName]) {
@@ -1830,7 +1868,19 @@
       });
       state.leftMenuOpen = false;
       renderLeftMenuState();
-      startNewRound(false);
+      if (mode === 'multi' && state.syncUrl) {
+        // 기존 상시 방에 그대로 합류 (새 방으로 덮어쓰지 않음!)
+        const chip = document.getElementById('modeTierChip');
+        chip.textContent = '같이·고수';
+        chip.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-800';
+        renderOnlineUsers();
+        renderPassButton();
+        renderMultiBoostChip();
+        resetTickerNormal();
+        syncFromServerOnce(true);
+      } else {
+        startNewRound(false, false);
+      }
     }
 
     function bindEvents() {
@@ -1880,6 +1930,23 @@
       };
       document.getElementById('menuAuthBtn').addEventListener('click', openAuth);
       document.getElementById('btnProfLogin').addEventListener('click', openAuth);
+
+      // 하단 중앙 접속 유저 토글 (띄우기 / 접기 선택)
+      document.getElementById('btnToggleOnlinePanel').addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.onlinePanelOpen = !state.onlinePanelOpen;
+        if (state.onlinePanelOpen) {
+          state.leftMenuOpen = false;
+          renderLeftMenuState();
+          setCoinMenu('closed');
+        }
+        renderOnlineUsers();
+      });
+      document.getElementById('btnHideOnlinePanel').addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.onlinePanelOpen = false;
+        renderOnlineUsers();
+      });
 
       // 우측 하단 동그란 코인 버튼 (closed -> main -> specific -> closed)
       document.getElementById('btnCoinFab').addEventListener('click', (e) => {
