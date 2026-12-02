@@ -766,6 +766,8 @@
       vocab: [],
       wordToIdx: new Map(),
       answers: [],
+      commonHintWords: new Set(), // 힌트 단어 전용: 자주 쓰이는 일상 명사(빈도 40점 이상)
+      answerWordSet: new Set(),   // 사전 등재 명사 전체
       vectors: null,
       norms: null,
       dim: 300,
@@ -887,6 +889,11 @@
           item.freqScore = Math.max(1, Math.min(100, Math.round((1 - i / total) * 99 + 1)));
         });
         state.answers = sorted;
+        state.answerWordSet = new Set(sorted.map(a => a.word));
+        // 자주 쓰이는 일상 명사(빈도 40점 이상, 또는 초·중급 단어)만 힌트 후보 풀로 등록
+        state.commonHintWords = new Set(
+          sorted.filter(a => a.freqScore >= 40 || a.level <= 1).map(a => a.word)
+        );
         state.isRealData = true;
         dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
         dot.title = `실전 데이터 (${state.vocab.length.toLocaleString()}단어)`;
@@ -1105,13 +1112,22 @@
       const rawDef = maskWordInText(answer.def || '', answer.word);
       const splitSents = rawDef.split(/(?<=[.!?다])\s+|\n+/).map(s => s.trim()).filter(s => s.length > 4);
       const clues = [];
-      const top = state.topRankedWords;
-      if (top.length >= 250) clues.push(`넓은 맥락에서 '${top[180]}', '${top[220]}' 같은 단어들과 연결되는 개념이다.`);
+      const rawTop = state.topRankedWords;
+      const top = state.isRealData
+        ? rawTop.filter(w => state.commonHintWords.has(w))
+        : rawTop;
+      const pickAt = (ratio) => top.length ? top[Math.min(top.length - 1, Math.floor(top.length * ratio))] : null;
+      const wFar1 = pickAt(0.70), wFar2 = pickAt(0.85);
+      const wMid1 = pickAt(0.35), wMid2 = pickAt(0.50);
+      const wNear1 = pickAt(0.12), wNear2 = pickAt(0.20);
+      const wHot1 = top[2] || pickAt(0.03), wHot2 = top[5] || pickAt(0.06);
+
+      if (wFar1 && wFar2 && wFar1 !== wFar2) clues.push(`넓은 맥락에서 '${wFar1}', '${wFar2}' 같은 단어들과 연결되는 개념이다.`);
       if (splitSents.length > 0) clues.push(splitSents[0]);
       if (splitSents.length > 1) clues.push(splitSents[1]);
-      else if (top.length >= 100) clues.push(`'${top[60]}', '${top[85]}' 같은 단어와 자주 함께 쓰인다.`);
-      if (top.length >= 30) clues.push(`의미가 꽤 가까운 이웃 단어로는 '${top[18]}', '${top[26]}' 등이 있다.`);
-      if (top.length >= 8) clues.push(`정답과 가장 밀접한 키워드는 '${top[3]}', '${top[6]}' 쪽에 닿아 있다.`);
+      else if (wMid1 && wMid2 && wMid1 !== wMid2) clues.push(`'${wMid1}', '${wMid2}' 같은 단어와 자주 함께 쓰인다.`);
+      if (wNear1 && wNear2 && wNear1 !== wNear2) clues.push(`의미가 꽤 가까운 이웃 단어로는 '${wNear1}', '${wNear2}' 등이 있다.`);
+      if (wHot1 && wHot2 && wHot1 !== wHot2) clues.push(`정답과 가장 밀접한 키워드는 '${wHot1}', '${wHot2}' 쪽에 닿아 있다.`);
       while (clues.length < MAX_DEF_HINTS) {
         clues.push(`한국어기초사전 '${LEVEL_LABELS[answer.level]}' 등급의 ${answer.word.length}글자 명사이다.`);
       }
@@ -1239,23 +1255,31 @@
           }
         }
 
-        // 4단계: 1글자 순수 한글이 cache.npz(vocab.json) 원본에 아예 없을 때 -> 해당 글자가 포함된 고빈도 2~3글자 단어들의 평균 유사도로 자동 계산
-        if (/^[가-힣]$/.test(word)) {
-          const sims = [];
-          for (let i = 0; i < state.vocab.length && sims.length < 8; i++) {
-            const vw = state.vocab[i];
-            if (vw.length >= 2 && vw.length <= 3 && vw.startsWith(word)) {
-              sims.push(state.currentSims[i]);
-            }
-          }
-          if (sims.length === 0) {
-            for (let i = 0; i < state.vocab.length && sims.length < 8; i++) {
+        // 4단계: 1글자(밤, 빵 등) 및 1글자+1글자 복합어(밤빵, 꿀떡, 불닭 등) 글자별 근사 평균 보정
+        if (/^[가-힣]{1,8}$/.test(word)) {
+          const getCharScore = (ch) => {
+            const ci = state.wordToIdx.get(ch);
+            if (ci !== undefined) return state.currentSims[ci];
+            const sims = [];
+            for (let i = 0; i < state.vocab.length && sims.length < 6; i++) {
               const vw = state.vocab[i];
-              if (vw.includes(word)) sims.push(state.currentSims[i]);
+              if (vw.length >= 2 && vw.length <= 3 && vw.startsWith(ch)) sims.push(state.currentSims[i]);
             }
+            if (sims.length === 0) {
+              for (let i = 0; i < state.vocab.length && sims.length < 6; i++) {
+                if (state.vocab[i].includes(ch)) sims.push(state.currentSims[i]);
+              }
+            }
+            return sims.length ? (sims.reduce((a, b) => a + b, 0) / sims.length) : null;
+          };
+
+          const charScores = [];
+          for (const ch of word) {
+            const sc = getCharScore(ch);
+            if (sc !== null) charScores.push(sc);
           }
-          if (sims.length > 0) {
-            const avgScore = sims.reduce((a, b) => a + b, 0) / sims.length;
+          if (charScores.length === word.length) {
+            const avgScore = charScores.reduce((a, b) => a + b, 0) / charScores.length;
             return { valid: true, score: avgScore, rank: null, isAnswer: false };
           }
         }
@@ -1430,7 +1454,7 @@
       renderCoinAndFabUI();
       showLastGuess(entry);
 
-      if (broadcast && isMe && state.mode === 'multi') {
+      if (broadcast && state.mode === 'multi') {
         if (state.channel) state.channel.postMessage({ type: 'guess', roundNum: state.roundNum, word, author: displayAuthor });
         pushToSyncServer({ type: 'guess', roundNum: state.roundNum, entry });
       }
@@ -1690,10 +1714,24 @@
       let pickedWord = null;
 
       if (state.isRealData) {
-        const target = state.bestRank === null ? 350 : Math.max(101, Math.min(state.bestRank - 1, Math.floor(state.bestRank * 0.7)));
+        const target = state.bestRank === null ? 400 : Math.max(101, Math.min(state.bestRank - 1, Math.floor(state.bestRank * 0.7)));
+        // 1순위: 자주 쓰이는 일상 명사(commonHintWords) 중에서 선택
         for (let r = target; r >= 101; r--) {
           const w = state.topRankedWords[r - 1];
-          if (w && !guessedSet.has(w) && w !== state.currentAnswer.word) { pickedWord = w; break; }
+          if (w && state.commonHintWords.has(w) && !guessedSet.has(w) && w !== state.currentAnswer.word) {
+            pickedWord = w;
+            break;
+          }
+        }
+        // 2순위: target 위쪽에 없으면 target~950위 사이 자주 쓰이는 명사에서 선택
+        if (!pickedWord) {
+          for (let r = target + 1; r <= Math.min(950, state.topRankedWords.length); r++) {
+            const w = state.topRankedWords[r - 1];
+            if (w && state.commonHintWords.has(w) && !guessedSet.has(w) && w !== state.currentAnswer.word) {
+              pickedWord = w;
+              break;
+            }
+          }
         }
       } else {
         const curMax = state.guesses.length ? state.guesses[0].score : 0;
