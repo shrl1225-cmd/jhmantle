@@ -22,10 +22,10 @@
     .app-shell {
       height: 100dvh;
       width: 100%;
-      max-width: 680px;
+      max-width: 520px;
+      min-width: 0;
       display: flex;
       flex-direction: column;
-      margin: 0 auto;
       background: #ffffff;
       box-shadow: 0 0 30px rgba(15, 23, 42, 0.06);
       position: relative;
@@ -63,7 +63,19 @@
   </style>
 </head>
 <body>
-  <div class="app-shell">
+  <div class="h-[100dvh] w-full flex justify-center bg-slate-100 overflow-hidden">
+    <!-- 좌측: 같이하기 접속 유저 & 최근 입력 단어 상시 패널 -->
+    <aside id="onlineUsersSidebar" class="hidden w-28 sm:w-44 shrink-0 bg-white border-r border-slate-200 flex-col h-full">
+      <div class="px-2.5 py-2.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+          <h2 class="text-[11px] font-extrabold text-slate-800 truncate">접속 <span id="onlineCountLabel" class="text-indigo-600">1</span>명</h2>
+        </div>
+      </div>
+      <div id="onlineUsersList" class="flex-1 overflow-y-auto guess-scroll p-2 space-y-1.5 text-[11px]"></div>
+    </aside>
+
+    <div class="app-shell flex-1">
 
     <!-- 1. 최상단 전광판 (게임을 가리지 않는 1줄 전용 바) -->
     <div id="topTicker" class="shrink-0 w-full bg-slate-900 text-white px-3 py-2 flex items-center justify-between gap-2 transition-colors duration-300">
@@ -101,9 +113,12 @@
           <span>최고 <strong id="bestRankText" class="text-indigo-600">-</strong></span>
           <span id="freqInlineWrap" class="hidden">· 빈도 <strong id="freqScoreText" class="text-emerald-700">-</strong>/100</span>
         </div>
-        <button id="btnMultiBoostChip" type="button" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 disabled:opacity-60">
-          🤝 대표단어 <span id="multiBoostChipText">0/5</span>
-        </button>
+        <div class="flex items-center gap-1.5">
+
+          <button id="btnMultiBoostChip" type="button" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 disabled:opacity-60">
+            🤝 대표단어 <span id="multiBoostChipText">0/5</span>
+          </button>
+        </div>
       </div>
 
       <!-- 열린 힌트 영역 (힌트가 열렸을 때만 표시, 평소엔 높이 0) -->
@@ -173,7 +188,7 @@
           <button id="menuRankingBtn" type="button" class="py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-bold">🏆 랭킹</button>
           <button id="menuProfileBtn" type="button" class="py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-bold">👤 프로필</button>
           <button id="menuSyncBtn" type="button" class="py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-bold">🌐 서버 동기화</button>
-          <button id="menuRulesBtn" type="button" class="py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-bold">📋 규칙·확률</button>
+          <button id="menuRulesBtn" type="button" class="py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-extrabold border border-amber-200">💡 게임 팁</button>
         </div>
 
         <div class="flex items-center justify-between pt-1 border-t border-slate-100 px-1">
@@ -274,6 +289,7 @@
       </form>
     </footer>
   </div>
+  </div>
 
   <!-- =========================================================
        모달 1: 랭킹 & 명예의 전당 (같이하기 전용 — 게임 화면엔 안 보임)
@@ -361,26 +377,30 @@
   </div>
 
   <!-- =========================================================
-       모달 3: 로그인 / 닉네임 설정
+       모달 3: 로그인 / 회원가입 (중복 아이디 방지 + 비밀번호 검증)
   ========================================================== -->
   <div id="authModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="text-base font-extrabold text-slate-900">아이디 / 비밀번호</h3>
+        <h3 class="text-base font-extrabold text-slate-900">계정 로그인 / 회원가입</h3>
         <button id="btnCloseAuth" type="button" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl mb-3">
+        <button id="tabAuthLogin" type="button" class="py-1.5 rounded-lg text-xs font-extrabold bg-white text-indigo-700 shadow-sm">로그인</button>
+        <button id="tabAuthSignup" type="button" class="py-1.5 rounded-lg text-xs font-extrabold text-slate-500 hover:text-slate-800">회원가입</button>
       </div>
       <form id="authForm" class="space-y-3">
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1" for="authId">아이디 (닉네임)</label>
-          <input id="authId" type="text" required placeholder="예: 종호띠" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input id="authId" type="text" required minlength="2" maxlength="12" placeholder="2~12자 (예: 종호띠)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1" for="authPw">비밀번호</label>
-          <input id="authPw" type="password" required placeholder="4자 이상" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <input id="authPw" type="password" required minlength="4" placeholder="4자 이상" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         </div>
-        <p id="authMsg" class="text-[11px] text-slate-500">같이하기 랭킹과 전광판에 표시되는 이름입니다.</p>
+        <p id="authMsg" class="text-[11px] font-semibold text-slate-500 min-h-[1rem]">가입한 아이디와 비밀번호로 로그인하세요.</p>
         <div class="flex gap-2">
-          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">저장 및 로그인</button>
+          <button id="btnAuthSubmit" type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">로그인</button>
           <button id="btnLogout" type="button" class="hidden px-3 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">로그아웃</button>
         </div>
       </form>
@@ -416,27 +436,48 @@
   </div>
 
   <!-- =========================================================
-       모달 5: 코인 보상 & 힌트 규칙·확률 안내
+       모달 5: 게임 팁 (기본 플레이 방법, 패스, 대표단어, 코인·힌트 안내)
   ========================================================== -->
   <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-3 text-xs">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-extrabold text-slate-900">📋 코인 보상 & 힌트 확률</h3>
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[85dvh] flex flex-col overflow-hidden text-xs">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-slate-900">💡 게임 팁 & 진행 안내</h3>
         <button id="btnCloseRules" type="button" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
       </div>
-      <div class="bg-slate-50 rounded-xl p-3 space-y-1.5 border border-slate-200">
-        <div class="font-extrabold text-slate-900">코인 보상 (혼자 중수·고수 / 같이하기)</div>
-        <div class="flex justify-between"><span>신규 시작 / 기본 정답</span><strong>5C / +1C</strong></div>
-        <div class="flex justify-between"><span>연속 정답 (기본 포함 최대 2C)</span><strong class="text-rose-600">+1C</strong></div>
-        <div class="flex justify-between"><span>10회 미만(5~9회) / 5회 미만(2~4회)</span><strong class="text-indigo-600">+1C / +2C</strong></div>
-        <div class="flex justify-between"><span>1회 원샷 잭팟!</span><strong class="text-amber-600">+500C</strong></div>
-      </div>
-      <div class="bg-purple-50 rounded-xl p-3 space-y-1.5 border border-purple-200">
-        <div class="font-extrabold text-purple-950">힌트 해금 조건 & 룰렛 확률 (3C)</div>
-        <div class="flex justify-between"><span>📏 글자 수 (2C · 100위 이내)</span><strong>룰렛 70%</strong></div>
-        <div class="flex justify-between"><span>💡 뜻 1문장씩 최대 5회 (5C · 30위 이내)</span><strong>룰렛 22%</strong></div>
-        <div class="flex justify-between"><span>🔤 초성 (10C · 10위 이내)</span><strong>룰렛 8%</strong></div>
-        <p class="text-[11px] font-bold text-rose-600 pt-1">⚠️ 이미 완료된 힌트가 룰렛에 나오면 꽝(환급 없음)! 같이하기에선 5단어마다 '힌트' 입력으로 무료 대표단어 공개!</p>
+      <div class="p-4 overflow-y-auto space-y-3">
+        <div class="bg-indigo-50 rounded-xl p-3 border border-indigo-200 space-y-1">
+          <div class="font-extrabold text-indigo-950">🎯 기본 플레이 방법</div>
+          <p class="text-slate-700 leading-relaxed">
+            정답 단어와 <strong>의미가 가까운 연관어</strong>를 입력해 점수를 올려가는 게임입니다. 상단의 <strong>목표단어 점수</strong>(1위 연관어 점수)에 가까워질수록 정답이 바로 코앞이라는 뜻이에요!
+          </p>
+        </div>
+
+        <div class="bg-emerald-50 rounded-xl p-3 border border-emerald-200 space-y-1.5">
+          <div class="font-extrabold text-emerald-950">🤝 패스 & 대표단어 힌트 (같이하기)</div>
+          <p class="text-slate-700 leading-relaxed">
+            • <strong>패스:</strong> 혼자하기는 즉시 넘어가며, 같이하기는 <strong>3명 이상</strong>이 패스를 눌러야 다 같이 다음 문제로 넘어갑니다.
+          </p>
+          <p class="text-slate-700 leading-relaxed">
+            • <strong>대표단어 힌트:</strong> 같이하기에서 단어가 <strong>5개</strong> 쌓일 때마다 상단 버튼 또는 입력창에 <strong>'힌트'</strong>를 입력하면 현재보다 조금 더 가까운 대표단어 1개를 무료로 줍니다. (최대 1회 충전·누적 불가, <strong>100위 이내 도달 시 종료</strong>)
+          </p>
+        </div>
+
+        <div class="bg-amber-50 rounded-xl p-3 border border-amber-200 space-y-1.5">
+          <div class="font-extrabold text-amber-950">🪙 코인 얻는 법 (혼자 중수·고수 / 같이하기)</div>
+          <div class="flex justify-between text-slate-700"><span>신규 가입 / 기본 정답</span><strong>5C / +1C</strong></div>
+          <div class="flex justify-between text-slate-700"><span>연속 정답 보너스 (기본 포함 최대 2C)</span><strong class="text-rose-600">+1C</strong></div>
+          <div class="flex justify-between text-slate-700"><span>10회 미만(5~9회) / 5회 미만(2~4회)</span><strong class="text-indigo-600">+1C / +2C</strong></div>
+          <div class="flex justify-between text-slate-700"><span>1회 원샷 잭팟!</span><strong class="text-amber-700">+500C</strong></div>
+          <p class="text-[11px] text-slate-500 pt-0.5">※ 혼자하기 '초보'는 연습 모드로 코인이 지급되지 않습니다.</p>
+        </div>
+
+        <div class="bg-purple-50 rounded-xl p-3 border border-purple-200 space-y-1.5">
+          <div class="font-extrabold text-purple-950">🎲 코인 힌트 & 룰렛 (우측 하단 코인 버튼)</div>
+          <div class="flex justify-between text-slate-700"><span>📏 글자 수 (2C · 100위 이내)</span><strong>룰렛 70%</strong></div>
+          <div class="flex justify-between text-slate-700"><span>💡 뜻 1문장씩 최대 5회 (5C · 30위 이내)</span><strong>룰렛 22%</strong></div>
+          <div class="flex justify-between text-slate-700"><span>🔤 초성 (10C · 10위 이내)</span><strong>룰렛 8%</strong></div>
+          <p class="text-[11px] font-bold text-rose-600 pt-0.5">⚠️ 룰렛(3C)은 100위 이내 해금 · 이미 완료된 힌트 당첨 시 꽝(환급 없음)!</p>
+        </div>
       </div>
     </div>
   </div>
@@ -479,6 +520,17 @@
     }
     function safeSet(k, v) {
       try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+    }
+    async function hashPassword(pw) {
+      try {
+        if (window.crypto && crypto.subtle) {
+          const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('deepmantle:' + pw));
+          return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+      } catch (e) {}
+      let h = 2166136261;
+      for (let i = 0; i < pw.length; i++) { h ^= pw.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return 'fb_' + (h >>> 0).toString(16);
     }
 
     /* ============================================================
@@ -637,12 +689,14 @@
       rouletteSpinning: false,
 
       passVoters: new Set(),
-      multiBoostUsed: 0,
+      multiBoostCharge: 0, // 0~5 (5가 되면 1회 사용 가능, 누적되지 않음)
+      onlineUsers: {},     // { name: { lastSeen, lastWord, lastScore } }
 
       // 플로팅 UI 상태
       leftMenuOpen: false,
       coinMenuState: 'closed', // 'closed' | 'main' | 'specific'
 
+      authMode: 'login', // 'login' | 'signup'
       user: safeGet('deepmantle_user', { id: '게스트', loggedIn: false }),
       coins: safeGet('deepmantle_coins', 5),
       streak: safeGet('deepmantle_streak', 0),
@@ -669,11 +723,11 @@
             addMultiRecord(msg.record, false);
           } else if (msg.type === 'hint' && msg.roundNum === state.roundNum) {
             applySharedHints(msg.hints, msg.by);
-          } else if (msg.type === 'boost_used' && msg.roundNum === state.roundNum) {
-            if (typeof msg.count === 'number' && msg.count > state.multiBoostUsed) {
-              state.multiBoostUsed = msg.count;
-              renderMultiBoostChip();
-            }
+          } else if (msg.type === 'boost_reset' && msg.roundNum === state.roundNum) {
+            state.multiBoostCharge = 0;
+            renderMultiBoostChip();
+          } else if (msg.type === 'presence' && msg.name) {
+            touchOnlineUser(msg.name, msg.lastWord, msg.lastScore);
           }
         };
       }
@@ -755,7 +809,9 @@
       state.pollTimer = setInterval(async () => {
         if (state.mode !== 'multi' || state.roundLocked) return;
         try {
-          const res = await fetch(state.syncUrl);
+          const myName = state.user.loggedIn ? state.user.id : '게스트';
+          const sep = state.syncUrl.includes('?') ? '&' : '?';
+          const res = await fetch(`${state.syncUrl}${sep}me=${encodeURIComponent(myName)}`);
           if (!res.ok) return;
           const data = await res.json();
           if (data.answerWord && (!state.currentAnswer || state.currentAnswer.word !== data.answerWord)) {
@@ -780,9 +836,15 @@
           if (data.hints) {
             applySharedHints(data.hints, data.hints.lastBy || null);
           }
-          if (typeof data.multiBoostUsed === 'number' && data.multiBoostUsed > state.multiBoostUsed) {
-            state.multiBoostUsed = data.multiBoostUsed;
+          if (typeof data.multiBoostCharge === 'number') {
+            state.multiBoostCharge = Math.min(5, Math.max(0, data.multiBoostCharge));
             renderMultiBoostChip();
+          }
+          if (data.presence && typeof data.presence === 'object') {
+            Object.entries(data.presence).forEach(([uname, ts]) => {
+              touchOnlineUser(uname, null, null, ts);
+            });
+            renderOnlineUsers();
           }
           if (Array.isArray(data.multiRecords)) {
             state.multiRecords = data.multiRecords;
@@ -793,14 +855,31 @@
     }
 
     async function pushToSyncServer(payload) {
-      if (!state.syncUrl) return;
+      if (!state.syncUrl) return null;
       try {
-        await fetch(state.syncUrl, {
+        const res = await fetch(state.syncUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(payload)
         });
-      } catch (e) {}
+        if (!res.ok) return null;
+        return await res.json();
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function saveAccountCoins() {
+      saveAccountCoins();
+      if (!state.user.loggedIn) return;
+      const accounts = safeGet('deepmantle_accounts', {});
+      if (accounts[state.user.id]) {
+        accounts[state.user.id].coins = state.coins;
+        safeSet('deepmantle_accounts', accounts);
+      }
+      if (state.syncUrl) {
+        pushToSyncServer({ type: 'save_coins', id: state.user.id, coins: state.coins });
+      }
     }
 
     /* ============================================================
@@ -834,7 +913,7 @@
       state.unlockedChosung = false;
       state.defHintCount = 0;
       state.passVoters = new Set();
-      state.multiBoostUsed = 0;
+      state.multiBoostCharge = 0;
       state.roundStartTs = Date.now();
       document.getElementById('levelBadge').textContent = LEVEL_LABELS[state.currentAnswer.level] || '중급';
       document.getElementById('myAttempts').textContent = '0';
@@ -850,6 +929,7 @@
       resetTickerNormal();
       renderPassButton();
       renderMultiBoostChip();
+      renderOnlineUsers();
       renderHintsUI();
       renderGuessList();
       renderCoinAndFabUI();
@@ -997,7 +1077,7 @@
       state.unlockedChosung = false;
       state.defHintCount = 0;
       state.passVoters = new Set();
-      state.multiBoostUsed = 0;
+      state.multiBoostCharge = 0;
       state.roundStartTs = Date.now();
 
       document.getElementById('levelBadge').textContent = LEVEL_LABELS[state.currentAnswer.level] || '중급';
@@ -1033,6 +1113,7 @@
       resetTickerNormal();
       renderPassButton();
       renderMultiBoostChip();
+      renderOnlineUsers();
       renderHintsUI();
       renderGuessList();
       renderCoinAndFabUI();
@@ -1060,18 +1141,21 @@
       const fb = document.getElementById('inputFeedback');
       if (!word) return;
 
-      // '힌트' 입력 시 5단어 협동 대표단어 힌트 자동 실행
+      // '힌트' 입력 시 5단어 협동 대표단어 힌트 자동 실행 (100위 이내 진입 시 비활성화, 누적 없음)
       if (isMe && word === '힌트') {
         if (state.mode !== 'multi') {
           flashInputNotice("'힌트' 입력은 같이하기 전용입니다. 우측 하단 코인 버튼을 눌러보세요!");
           return;
         }
-        const userGuessCount = state.guesses.filter(g => g.author !== '🤝 협동힌트').length;
-        if (getMultiBoostAvailable() > 0) {
+        if (state.bestRank !== null && state.bestRank <= 100) {
+          flashInputNotice('100위 이내에 도달해 자동 대표단어 힌트가 종료되었습니다!');
+          return;
+        }
+        if (state.multiBoostCharge >= 5) {
           fb.textContent = '';
           useMultiBoostHint();
         } else {
-          const remaining = Math.max(1, (state.multiBoostUsed + 1) * 5 - userGuessCount);
+          const remaining = Math.max(1, 5 - state.multiBoostCharge);
           flashInputNotice(`힌트를 쓰려면 단어를 ${remaining}회 더 입력해 주세요!`);
         }
         return;
@@ -1112,6 +1196,14 @@
       const entry = { word, score: res.score, rank: res.rank, author: displayAuthor, isMe, isAnswer: res.isAnswer, ts: Date.now() };
       state.guesses.push(entry);
       state.guesses.sort((a, b) => b.score - a.score);
+
+      // 비누적 충전: 5 미만이고 아직 100위 밖일 때만 +1 (5가 되면 더 이상 누적 안 됨)
+      if (state.mode === 'multi' && displayAuthor !== '🤝 협동힌트') {
+        if ((state.bestRank === null || state.bestRank > 100) && state.multiBoostCharge < 5) {
+          state.multiBoostCharge += 1;
+        }
+        touchOnlineUser(displayAuthor, word, res.score);
+      }
 
       renderGuessList();
       renderMultiBoostChip();
@@ -1154,7 +1246,7 @@
           else if (state.myAttempts < 5) { gained += 2; parts.push('5회미만+2'); }
           else if (state.myAttempts < 10) { gained += 1; parts.push('10회미만+1'); }
           state.coins += gained;
-          safeSet('deepmantle_coins', state.coins);
+          saveAccountCoins();
           safeSet('deepmantle_streak', state.streak);
           rewardNote = ` (+${gained}C: ${parts.join(',')})`;
         } else {
@@ -1261,45 +1353,112 @@
       }
     }
 
-    function getMultiBoostAvailable() {
-      const cnt = state.guesses.filter(g => g.author !== '🤝 협동힌트').length;
-      return Math.max(0, Math.floor(cnt / 5) - state.multiBoostUsed);
+    function touchOnlineUser(name, lastWord = null, lastScore = null, ts = null) {
+      if (!name || name === '🤝 협동힌트') return;
+      const prev = state.onlineUsers[name] || { lastSeen: 0, lastWord: null, lastScore: null };
+      state.onlineUsers[name] = {
+        lastSeen: Math.max(prev.lastSeen, ts || Date.now()),
+        lastWord: lastWord !== null ? lastWord : prev.lastWord,
+        lastScore: lastScore !== null ? lastScore : prev.lastScore
+      };
+      renderOnlineUsers();
+    }
+
+    function renderOnlineUsers() {
+      const sidebar = document.getElementById('onlineUsersSidebar');
+      if (state.mode !== 'multi') {
+        sidebar.classList.add('hidden');
+        sidebar.classList.remove('flex');
+        return;
+      }
+
+      // 같이하기 모드에서는 좌측 탭 상시 표시
+      sidebar.classList.remove('hidden');
+      sidebar.classList.add('flex');
+
+      const myName = state.user.loggedIn ? state.user.id : '게스트';
+      if (!state.onlineUsers[myName]) {
+        state.onlineUsers[myName] = { lastSeen: Date.now(), lastWord: null, lastScore: null };
+      } else {
+        state.onlineUsers[myName].lastSeen = Date.now();
+      }
+
+      const now = Date.now();
+      const active = Object.entries(state.onlineUsers)
+        .filter(([, u]) => (now - u.lastSeen) < 60000)
+        .sort((a, b) => b[1].lastSeen - a[1].lastSeen);
+
+      document.getElementById('onlineCountLabel').textContent = String(active.length);
+
+      const listEl = document.getElementById('onlineUsersList');
+      listEl.innerHTML = active.map(([name, u]) => {
+        // 현재 라운드에서 이 유저가 가장 최근에 입력한 단어 찾기
+        const myGuesses = state.guesses.filter(g => g.author === name).sort((a, b) => b.ts - a.ts);
+        const recent = myGuesses[0];
+        const wordText = recent ? `${recent.word} (${recent.score.toFixed(1)})` : (u.lastWord ? `${u.lastWord}` : '입력 대기 중...');
+        const isMe = name === myName;
+        return `
+          <div class="p-2.5 rounded-xl border ${isMe ? 'bg-indigo-50/70 border-indigo-200' : 'bg-slate-50 border-slate-200'}">
+            <div class="flex items-center justify-between gap-1">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                <span class="font-extrabold text-slate-900 truncate">${name}${isMe ? ' (나)' : ''}</span>
+              </div>
+            </div>
+            <div class="mt-1 text-[11px] ${recent ? 'text-indigo-700 font-bold' : 'text-slate-400'} truncate">
+              최근: ${wordText}
+            </div>
+          </div>`;
+      }).join('');
     }
 
     function renderMultiBoostChip() {
       const btn = document.getElementById('btnMultiBoostChip');
       if (state.mode !== 'multi') { btn.classList.add('hidden'); return; }
       btn.classList.remove('hidden');
-      const cnt = state.guesses.filter(g => g.author !== '🤝 협동힌트').length;
-      const avail = getMultiBoostAvailable();
-      document.getElementById('multiBoostChipText').textContent = avail > 0 ? `${avail}회 가능!` : `${cnt % 5}/5`;
-      btn.disabled = avail <= 0 || state.roundLocked;
+
+      const txt = document.getElementById('multiBoostChipText');
+      if (state.bestRank !== null && state.bestRank <= 100) {
+        txt.textContent = '종료 (100위↓)';
+        btn.disabled = true;
+        return;
+      }
+
+      const ready = state.multiBoostCharge >= 5;
+      txt.textContent = ready ? '사용 가능!' : `${state.multiBoostCharge}/5`;
+      btn.disabled = !ready || state.roundLocked;
     }
 
     function useMultiBoostHint() {
-      if (state.mode !== 'multi' || state.roundLocked || getMultiBoostAvailable() <= 0) return;
+      if (state.mode !== 'multi' || state.roundLocked) return;
+      if (state.bestRank !== null && state.bestRank <= 100) {
+        return showToast('100위 이내에 도달해 자동 대표단어 힌트가 종료되었습니다!');
+      }
+      if (state.multiBoostCharge < 5) {
+        return showToast(`힌트를 쓰려면 단어를 ${5 - state.multiBoostCharge}회 더 입력해 주세요!`);
+      }
+
       const guessedSet = new Set(state.guesses.map(g => g.word));
       let pickedWord = null;
 
       if (state.isRealData) {
-        if (state.bestRank !== null && state.bestRank <= 1) return showToast('이미 1위 단어까지 도달했어요!');
-        const target = state.bestRank === null ? 350 : Math.max(1, Math.min(state.bestRank - 1, Math.floor(state.bestRank * 0.65)));
-        for (let r = target; r >= 1; r--) {
+        const target = state.bestRank === null ? 350 : Math.max(101, Math.min(state.bestRank - 1, Math.floor(state.bestRank * 0.7)));
+        for (let r = target; r >= 101; r--) {
           const w = state.topRankedWords[r - 1];
           if (w && !guessedSet.has(w) && w !== state.currentAnswer.word) { pickedWord = w; break; }
         }
       } else {
         const curMax = state.guesses.length ? state.guesses[0].score : 0;
         const higher = Object.entries(state.currentAnswer.demoSims)
-          .filter(([w, val]) => !guessedSet.has(w) && val[0] > curMax)
+          .filter(([w, val]) => !guessedSet.has(w) && val[0] > curMax && (val[1] === null || val[1] > 100))
           .sort((a, b) => a[1][0] - b[1][0]);
         if (higher.length) pickedWord = higher[0][0];
       }
-      if (!pickedWord) return showToast('더 이상 공개할 대표단어가 없어요!');
+      if (!pickedWord) return showToast('100위 밖에서 더 이상 공개할 대표단어가 없어요!');
 
-      state.multiBoostUsed += 1;
-      if (state.channel) state.channel.postMessage({ type: 'boost_used', roundNum: state.roundNum, count: state.multiBoostUsed });
-      pushToSyncServer({ type: 'boost_used', roundNum: state.roundNum, count: state.multiBoostUsed });
+      state.multiBoostCharge = 0; // 사용 즉시 0으로 리셋 (누적 없음)
+      if (state.channel) state.channel.postMessage({ type: 'boost_reset', roundNum: state.roundNum });
+      pushToSyncServer({ type: 'boost_reset', roundNum: state.roundNum });
       playTone(659, 0.1, 'triangle', 0.09, 0);
       playTone(987, 0.15, 'triangle', 0.09, 0.08);
       submitWord(pickedWord, '🤝 협동힌트', false, true);
@@ -1370,7 +1529,7 @@
       if (state.coins < cost) return showToast(`코인이 부족해요! (필요 ${cost}C / 보유 ${state.coins}C)`);
 
       state.coins -= cost;
-      safeSet('deepmantle_coins', state.coins);
+      saveAccountCoins();
       playTone(740, 0.12, 'triangle', 0.08, 0);
       if (type === 'length') state.unlockedLength = true;
       else if (type === 'chosung') state.unlockedChosung = true;
@@ -1388,7 +1547,7 @@
       if (state.coins < 3) return showToast(`룰렛은 3코인이 필요해요! (보유 ${state.coins}C)`);
 
       state.coins -= 3;
-      safeSet('deepmantle_coins', state.coins);
+      saveAccountCoins();
       state.rouletteSpinning = true;
       const spinRoundId = state.roundNum;
       setCoinMenu('closed');
@@ -1413,7 +1572,7 @@
 
         if (state.roundNum !== spinRoundId) {
           state.coins += 3;
-          safeSet('deepmantle_coins', state.coins);
+          saveAccountCoins();
           chip.classList.add('hidden');
           renderCoinAndFabUI();
           return;
@@ -1709,6 +1868,7 @@
       });
       document.getElementById('btnMultiBoostChip').addEventListener('click', useMultiBoostHint);
 
+
       // 모달 닫기
       document.getElementById('btnCloseRanking').addEventListener('click', () => document.getElementById('rankingModal').classList.add('hidden'));
       document.getElementById('btnCloseProfile').addEventListener('click', () => document.getElementById('profileModal').classList.add('hidden'));
@@ -1716,17 +1876,120 @@
       document.getElementById('btnCloseSync').addEventListener('click', () => document.getElementById('syncModal').classList.add('hidden'));
       document.getElementById('btnCloseRules').addEventListener('click', () => document.getElementById('rulesModal').classList.add('hidden'));
 
-      // 로그인 폼
-      document.getElementById('authForm').addEventListener('submit', e => {
+      // 로그인 / 회원가입 탭 전환
+      const setAuthTab = (mode) => {
+        state.authMode = mode;
+        const isLogin = mode === 'login';
+        document.getElementById('tabAuthLogin').className = isLogin
+          ? 'py-1.5 rounded-lg text-xs font-extrabold bg-white text-indigo-700 shadow-sm'
+          : 'py-1.5 rounded-lg text-xs font-extrabold text-slate-500 hover:text-slate-800';
+        document.getElementById('tabAuthSignup').className = !isLogin
+          ? 'py-1.5 rounded-lg text-xs font-extrabold bg-white text-indigo-700 shadow-sm'
+          : 'py-1.5 rounded-lg text-xs font-extrabold text-slate-500 hover:text-slate-800';
+        document.getElementById('btnAuthSubmit').textContent = isLogin ? '로그인' : '회원가입 (신규 5코인)';
+        const msg = document.getElementById('authMsg');
+        msg.className = 'text-[11px] font-semibold text-slate-500 min-h-[1rem]';
+        msg.textContent = isLogin ? '가입한 아이디와 비밀번호로 로그인하세요.' : '중복되지 않는 고유 아이디를 만들어 주세요.';
+      };
+      document.getElementById('tabAuthLogin').addEventListener('click', () => setAuthTab('login'));
+      document.getElementById('tabAuthSignup').addEventListener('click', () => setAuthTab('signup'));
+
+      // 로그인 / 회원가입 폼 제출 (중복 아이디 차단 + SHA-256 비밀번호 검증)
+      document.getElementById('authForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const id = document.getElementById('authId').value.trim();
         const pw = document.getElementById('authPw').value.trim();
-        if (pw.length < 4) { document.getElementById('authMsg').textContent = '비밀번호는 4자 이상 입력해 주세요.'; return; }
-        state.user = { id, loggedIn: true };
-        safeSet('deepmantle_user', state.user);
-        renderCoinAndFabUI();
-        document.getElementById('authModal').classList.add('hidden');
-        showToast(`${id}님으로 로그인되었습니다!`);
+        const msg = document.getElementById('authMsg');
+        const submitBtn = document.getElementById('btnAuthSubmit');
+
+        if (id.length < 2 || id === '게스트') {
+          msg.className = 'text-[11px] font-bold text-rose-600 min-h-[1rem]';
+          msg.textContent = '아이디는 2자 이상(게스트 제외)으로 입력해 주세요.';
+          return;
+        }
+        if (pw.length < 4) {
+          msg.className = 'text-[11px] font-bold text-rose-600 min-h-[1rem]';
+          msg.textContent = '비밀번호는 4자 이상 입력해 주세요.';
+          return;
+        }
+
+        submitBtn.disabled = true;
+        const pwHash = await hashPassword(pw);
+
+        // 서버가 연결되어 있으면 서버에서 중앙 계정 검증
+        if (state.syncUrl) {
+          msg.className = 'text-[11px] font-semibold text-indigo-600 min-h-[1rem]';
+          msg.textContent = '서버에서 계정 확인 중...';
+          const res = await pushToSyncServer({
+            type: state.authMode === 'signup' ? 'auth_register' : 'auth_login',
+            id,
+            pwHash
+          });
+          submitBtn.disabled = false;
+          if (!res) {
+            msg.className = 'text-[11px] font-bold text-rose-600 min-h-[1rem]';
+            msg.textContent = '서버 응답이 없습니다. Apps Script 배포 상태를 확인해 주세요.';
+            return;
+          }
+          if (!res.ok) {
+            msg.className = 'text-[11px] font-bold text-rose-600 min-h-[1rem]';
+            msg.textContent = res.error || '인증에 실패했습니다.';
+            return;
+          }
+          state.user = { id, loggedIn: true };
+          state.coins = typeof res.coins === 'number' ? res.coins : 5;
+          safeSet('deepmantle_user', state.user);
+          safeSet('deepmantle_coins', state.coins);
+          document.getElementById('authPw').value = '';
+          renderCoinAndFabUI();
+          renderOnlineUsers();
+          document.getElementById('authModal').classList.add('hidden');
+          showToast(state.authMode === 'signup' ? `🎉 ${id}님 가입 완료! (5코인 지급)` : `${id}님 환영합니다!`);
+          return;
+        }
+
+        // 서버 미연결 시 로컬 계정 테이블에서 중복 차단 + 비밀번호 검증
+        submitBtn.disabled = false;
+        const accounts = safeGet('deepmantle_accounts', {});
+        if (state.authMode === 'signup') {
+          if (accounts[id]) {
+            msg.className = 'text-[11px] font-bold text-rose-600 min-h-[1rem]';
+            msg.textContent = '이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.';
+            return;
+          }
+          accounts[id] = { pwHash, coins: 5 };
+          safeSet('deepmantle_accounts', accounts);
+          state.user = { id, loggedIn: true };
+          state.coins = 5;
+          safeSet('deepmantle_user', state.user);
+          safeSet('deepmantle_coins', 5);
+          document.getElementById('authPw').value = '';
+          renderCoinAndFabUI();
+          renderOnlineUsers();
+          document.getElementById('authModal').classList.add('hidden');
+          showToast(`🎉 ${id}님 가입 완료! (5코인 지급)`);
+        } else {
+          const acc = accounts[id];
+          if (!acc) {
+            msg.className = 'text-[11px] font-bold text-rose-600 min-h-[1rem]';
+            msg.textContent = '존재하지 않는 아이디입니다. 먼저 회원가입을 해주세요.';
+            return;
+          }
+          if (acc.pwHash !== pwHash) {
+            msg.className = 'text-[11px] font-bold text-rose-600 min-h-[1rem]';
+            msg.textContent = '비밀번호가 일치하지 않습니다.';
+            return;
+          }
+          state.user = { id, loggedIn: true };
+          state.coins = typeof acc.coins === 'number' ? acc.coins : 5;
+          safeSet('deepmantle_user', state.user);
+          safeSet('deepmantle_coins', state.coins);
+          document.getElementById('authPw').value = '';
+          renderCoinAndFabUI();
+          renderOnlineUsers();
+          document.getElementById('authModal').classList.add('hidden');
+          showToast(`${id}님으로 로그인되었습니다!`);
+        }
       });
       document.getElementById('btnLogout').addEventListener('click', () => {
         state.user = { id: '게스트', loggedIn: false };
