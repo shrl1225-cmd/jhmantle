@@ -854,6 +854,7 @@
       coins: safeGet('deepmantle_coins', 5),
       streak: safeGet('deepmantle_streak', 0),
       multiRecords: safeGet('deepmantle_multi_records', []),
+      multiAttemptCounts: safeGet('deepmantle_multi_attempts', {}),
       myHistory: safeGet('deepmantle_my_history', []),
       syncUrl: safeGet('deepmantle_sync_url', '') || DEFAULT_SYNC_URL,
       syncOk: false,
@@ -1063,6 +1064,10 @@
         if (Array.isArray(data.multiRecords)) {
           state.multiRecords = data.multiRecords;
           safeSet('deepmantle_multi_records', state.multiRecords);
+        }
+        if (data.attemptCounts && typeof data.attemptCounts === 'object') {
+          state.multiAttemptCounts = data.attemptCounts;
+          safeSet('deepmantle_multi_attempts', state.multiAttemptCounts);
         }
         renderOnlineUsers();
       } catch (e) {
@@ -1580,6 +1585,11 @@
       renderMultiBoostChip();
       renderCoinAndFabUI();
       showLastGuess(entry);
+
+      if (state.mode === 'multi' && displayAuthor && displayAuthor !== '🤝 협동힌트' && isMe) {
+        state.multiAttemptCounts[displayAuthor] = (state.multiAttemptCounts[displayAuthor] || 0) + 1;
+        safeSet('deepmantle_multi_attempts', state.multiAttemptCounts);
+      }
 
       if (broadcast && state.mode === 'multi' && !res.isAnswer) {
         if (state.channel) state.channel.postMessage({ type: 'guess', roundNum: state.roundNum, word, author: displayAuthor });
@@ -2467,8 +2477,13 @@
       document.getElementById('hofMinAttSub').textContent = minAtt ? `정답: ${minAtt.word}` : '-';
       document.getElementById('hofMinTime').textContent = minTime ? `${minTime.winner} (${formatDuration(minTime.timeSec)})` : '기록 없음';
       document.getElementById('hofMinTimeSub').textContent = minTime ? `정답: ${minTime.word}` : '-';
-      document.getElementById('hofMaxAtt').textContent = maxAtt ? `${maxAtt.winner} (${maxAtt.attempts}회)` : '기록 없음';
-      document.getElementById('hofMaxAttSub').textContent = maxAtt ? `정답: ${maxAtt.word}` : '-';
+      let topAttempter = null;
+      const attEntries = Object.entries(state.multiAttemptCounts || {}).filter(([k, v]) => k && k !== '🤝 협동힌트' && v > 0);
+      for (const [name, count] of attEntries) {
+        if (!topAttempter || count > topAttempter.count) topAttempter = { name, count };
+      }
+      document.getElementById('hofMaxAtt').textContent = topAttempter ? `${topAttempter.name} (${topAttempter.count.toLocaleString()}회)` : '기록 없음';
+      document.getElementById('hofMaxAttSub').textContent = topAttempter ? '정답 무관 누적 최다 입력' : '-';
 
       const medals = ['🥇', '🥈', '🥉'];
       document.getElementById('rankingListBody').innerHTML = list.length
@@ -2813,7 +2828,9 @@
 
       document.getElementById('btnAdminClearRank').addEventListener('click', async () => {
         state.multiRecords = [];
+        state.multiAttemptCounts = {};
         safeSet('deepmantle_multi_records', []);
+        safeSet('deepmantle_multi_attempts', {});
         if (state.syncUrl) {
           const res = await pushToSyncServer({ type: 'admin_clear_ranking', adminId: state.user.id });
           if (res && res.ok) showToast('👑 서버 랭킹이 전체 초기화되었습니다!');
