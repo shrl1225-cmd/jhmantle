@@ -792,6 +792,12 @@
       unlockedChosung: false,
       defHintCount: 0,
       rouletteSpinning: false,
+      // 혼자하기 전용 라운드별 무료 이용권 (룰렛 3회, 글자/뜻/초성 각 1회)
+      soloFreeRoulette: 3,
+      soloFreeLength: 1,
+      soloFreeDef: 1,
+      soloFreeChosung: 1,
+      lastSeenWinTs: 0,
 
       passVoters: new Set(),
       boostBaseCount: 0, // 마지막 대표단어 힌트 사용 시점의 유저 입력 개수 (실제 목록 개수 기반으로 정확히 계산!)
@@ -938,15 +944,28 @@
           return;
         }
 
-        // 서버의 라운드 번호와 단어를 100% 절대 기준으로 동기화!
+        // 다른 사람이 방금 정답을 맞혀 서버가 이미 다음 라운드로 넘어간 경우 -> 3초 콘페티 축하 후 즉시 새 문제 로드!
         const serverRound = Number(data.roundNum) || 1;
+        if (data.lastWin && data.lastWin.ts && data.lastWin.ts > state.lastSeenWinTs) {
+          state.lastSeenWinTs = data.lastWin.ts;
+          const myName = state.user.loggedIn ? state.user.id : '게스트';
+          // 본인이 아닌 다른 사람이 맞혔고, 아직 직전 라운드에 머물러 있다면 축하 연출 후 새 단어로 전환
+          if (data.lastWin.winner !== myName && state.currentAnswer && state.currentAnswer.word !== data.answerWord) {
+            const nextMatched = findAnswerByWord(data.answerWord);
+            if (nextMatched) {
+              triggerRemoteWinCelebration(data.lastWin.winner, data.lastWin.word, serverRound, nextMatched);
+              return;
+            }
+          }
+        }
+
+        // 서버의 라운드 번호와 단어를 100% 절대 기준으로 동기화!
         if (state.roundNum !== serverRound || !state.currentAnswer || state.currentAnswer.word !== data.answerWord) {
           const matched = findAnswerByWord(data.answerWord);
           if (matched) {
             state.roundNum = serverRound;
             loadSpecificAnswer(matched);
           } else {
-            // 서버 단어가 현재 vocab에 없더라도 라운드 번호는 일치시키고 안내
             state.roundNum = serverRound;
             resetTickerNormal();
           }
@@ -1061,6 +1080,10 @@
       state.unlockedLength = false;
       state.unlockedChosung = false;
       state.defHintCount = 0;
+      state.soloFreeRoulette = 3;
+      state.soloFreeLength = 1;
+      state.soloFreeDef = 1;
+      state.soloFreeChosung = 1;
       state.passVoters = new Set();
       state.boostBaseCount = 0;
       state.roundStartTs = Date.now();
@@ -1327,6 +1350,10 @@
       state.unlockedLength = false;
       state.unlockedChosung = false;
       state.defHintCount = 0;
+      state.soloFreeRoulette = 3;
+      state.soloFreeLength = 1;
+      state.soloFreeDef = 1;
+      state.soloFreeChosung = 1;
       state.passVoters = new Set();
       state.boostBaseCount = 0;
       state.roundStartTs = Date.now();
@@ -1459,7 +1486,7 @@
       renderCoinAndFabUI();
       showLastGuess(entry);
 
-      if (broadcast && state.mode === 'multi') {
+      if (broadcast && state.mode === 'multi' && !res.isAnswer) {
         if (state.channel) state.channel.postMessage({ type: 'guess', roundNum: state.roundNum, word, author: displayAuthor });
         pushToSyncServer({ type: 'guess', roundNum: state.roundNum, entry: { word: entry.word, author: entry.author } });
       }
@@ -1506,10 +1533,30 @@
         safeSet('deepmantle_streak', 0);
       }
 
+      // 같이하기에서는 정답 순간에 다음 문제까지 한 번의 원자적 POST('win')로 즉시 서버에 확정!
+      let prePickedNext = null;
+      let winSyncPromise = null;
       if (state.mode === 'multi') {
-        const rec = { winner: winnerName, word: state.currentAnswer.word, attempts: isMe ? state.myAttempts : state.guesses.filter(g => g.author === winnerName).length, timeSec: elapsedSec, ts: Date.now() };
+        const rec = {
+          winner: winnerName,
+          word: state.currentAnswer.word,
+          attempts: isMe ? state.myAttempts : state.guesses.filter(g => g.author === winnerName).length,
+          timeSec: elapsedSec,
+          ts: Date.now()
+        };
         addMultiRecord(rec, isMe);
-        if (isMe) pushToSyncServer({ type: 'win', record: rec });
+        if (isMe && state.syncUrl) {
+          prePickedNext = pickNextAnswer();
+          state.lastSeenWinTs = rec.ts;
+          winSyncPromise = pushToSyncServer({
+            type: 'win',
+            record: rec,
+            currentWord: state.currentAnswer.word,
+            nextAnswerWord: prePickedNext.word,
+            userId: state.user.loggedIn ? state.user.id : '',
+            coins: state.coins
+          });
+        }
       }
 
       renderCoinAndFabUI();
@@ -1542,19 +1589,12 @@
           state.celebrationTimer = null;
 
           if (state.mode === 'multi' && state.syncUrl) {
-            if (isMe) {
-              // 서버에 새 라운드가 완전히 저장될 때까지 폴링을 잠근 상태로 대기 (구 라운드 롤백 원천 차단!)
-              const nextAns = pickNextAnswer();
-              const res = await pushToSyncServer({
-                type: 'new_round',
-                expectedRound: finishedRound,
-                roundNum: finishedRound + 1,
-                answerWord: nextAns.word
-              });
+            if (isMe && prePickedNext) {
+              const res = winSyncPromise ? await winSyncPromise : null;
               state.roundNum = (res && res.roundNum) ? res.roundNum : (finishedRound + 1);
-              loadSpecificAnswer(nextAns);
+              const serverNext = (res && res.answerWord) ? findAnswerByWord(res.answerWord) : null;
+              loadSpecificAnswer(serverNext || prePickedNext);
             } else {
-              // 다른 유저는 잠금 해제 후 서버의 새 라운드를 즉시 받아옴
               state.roundLocked = false;
               await syncFromServerOnce(false);
             }
@@ -1562,6 +1602,44 @@
             state.roundLocked = false;
             startNewRound(false, false);
           }
+        } else {
+          cd.textContent = `${secLeft}초`;
+        }
+      }, 1000);
+    }
+
+    function triggerRemoteWinCelebration(winnerName, solvedWord, nextRoundNum, nextAnsObj) {
+      state.roundLocked = true;
+      document.getElementById('guessInput').disabled = true;
+      document.getElementById('btnSubmitGuess').disabled = true;
+      state.streak = 0;
+      safeSet('deepmantle_streak', 0);
+
+      sfxWin(false);
+      launchCelebrationConfetti(false);
+
+      const prefix = CELEBRATION_PREFIXES[Math.floor(Math.random() * CELEBRATION_PREFIXES.length)];
+      let secLeft = 3;
+      const ticker = document.getElementById('topTicker');
+      const badge = document.getElementById('tickerBadge');
+      const text = document.getElementById('tickerText');
+      const cd = document.getElementById('tickerCountdown');
+
+      ticker.className = 'shrink-0 w-full bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 text-white px-3 py-2 flex items-center justify-between gap-2';
+      badge.textContent = '정답!';
+      badge.className = 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-white text-emerald-700 ticker-celebrate';
+      text.textContent = `${prefix} ${winnerName}님 정답! [정답: ${solvedWord}]`;
+      cd.classList.remove('hidden');
+      cd.textContent = `${secLeft}초`;
+
+      if (state.celebrationTimer) clearInterval(state.celebrationTimer);
+      state.celebrationTimer = setInterval(() => {
+        secLeft -= 1;
+        if (secLeft <= 0) {
+          clearInterval(state.celebrationTimer);
+          state.celebrationTimer = null;
+          state.roundNum = nextRoundNum;
+          loadSpecificAnswer(nextAnsObj);
         } else {
           cd.textContent = `${secLeft}초`;
         }
@@ -1868,10 +1946,23 @@
       if (type === 'length' && state.unlockedLength) return showToast('이미 열려 있는 힌트예요!');
       if (type === 'chosung' && state.unlockedChosung) return showToast('이미 열려 있는 힌트예요!');
       if (type === 'def' && state.defHintCount >= MAX_DEF_HINTS) return showToast('뜻 힌트 5문장이 모두 열렸어요!');
-      if (state.coins < cost) return showToast(`코인이 부족해요! (필요 ${cost}C / 보유 ${state.coins}C)`);
 
-      state.coins -= cost;
-      saveAccountCoins();
+      // 혼자하기에서는 각 힌트 1회씩 무료!
+      const isSoloFree = state.mode === 'solo' && (
+        (type === 'length' && state.soloFreeLength > 0) ||
+        (type === 'def' && state.soloFreeDef > 0) ||
+        (type === 'chosung' && state.soloFreeChosung > 0)
+      );
+
+      if (isSoloFree) {
+        if (type === 'length') state.soloFreeLength -= 1;
+        else if (type === 'def') state.soloFreeDef -= 1;
+        else if (type === 'chosung') state.soloFreeChosung -= 1;
+      } else {
+        if (state.coins < cost) return showToast(`코인이 부족해요! (필요 ${cost}C / 보유 ${state.coins}C)`);
+        state.coins -= cost;
+        saveAccountCoins();
+      }
       playTone(740, 0.12, 'triangle', 0.08, 0);
       if (type === 'length') state.unlockedLength = true;
       else if (type === 'chosung') state.unlockedChosung = true;
@@ -1886,10 +1977,14 @@
     function spinRoulette() {
       if (state.roundLocked || state.rouletteSpinning) return;
       if (!isRankUnlocked(HINT_UNLOCK_RANK.roulette)) return showToast('상위 100위 이내 도달 시 룰렛이 해금됩니다!');
-      if (state.coins < 3) return showToast(`룰렛은 3코인이 필요해요! (보유 ${state.coins}C)`);
-
-      state.coins -= 3;
-      saveAccountCoins();
+      const useSoloFreeSpin = state.mode === 'solo' && state.soloFreeRoulette > 0;
+      if (useSoloFreeSpin) {
+        state.soloFreeRoulette -= 1;
+      } else {
+        if (state.coins < 3) return showToast(`룰렛은 3코인이 필요해요! (보유 ${state.coins}C)`);
+        state.coins -= 3;
+        saveAccountCoins();
+      }
       state.rouletteSpinning = true;
       const spinRoundId = state.roundNum;
       setCoinMenu('closed');
@@ -1952,17 +2047,28 @@
       const isAdmin = state.user.loggedIn && ADMIN_IDS.includes(state.user.id);
       document.getElementById('menuAdminBtn').classList.toggle('hidden', !isAdmin);
 
-      // 지정 힌트 버튼 설명 & 잠금 상태
+      // 지정 힌트 & 룰렛 버튼 설명 (혼자하기 무료 이용권 반영)
       const lenOk = isRankUnlocked(100), defOk = isRankUnlocked(30), choOk = isRankUnlocked(10);
-      document.getElementById('specLengthDesc').textContent = state.unlockedLength ? '열림 ✓' : (lenOk ? '🔓 2C · 글자 수 공개' : '🔒 2C · 100위 이내');
-      document.getElementById('specDefDesc').textContent = state.defHintCount >= MAX_DEF_HINTS ? '5/5 완료 ✓' : (defOk ? `🔓 5C · 1문장 (${state.defHintCount}/5)` : `🔒 5C · 30위 이내 (${state.defHintCount}/5)`);
-      document.getElementById('specChosungDesc').textContent = state.unlockedChosung ? '열림 ✓' : (choOk ? '🔓 10C · 초성 공개' : '🔒 10C · 10위 이내');
-      document.getElementById('rouletteOddsPill').textContent = lenOk ? '🔓 3C · 70/22/8% (중복 꽝)' : '🔒 3C · 100위 이내 (70/22/8%)';
+      const isSolo = state.mode === 'solo';
+      const freeR = isSolo && state.soloFreeRoulette > 0;
+      const freeL = isSolo && state.soloFreeLength > 0;
+      const freeD = isSolo && state.soloFreeDef > 0;
+      const freeC = isSolo && state.soloFreeChosung > 0;
 
-      document.getElementById('fabRoulette').disabled = !lenOk || state.coins < 3 || state.rouletteSpinning || state.roundLocked;
-      document.getElementById('fabBuyLength').disabled = !lenOk || state.unlockedLength || state.coins < 2 || state.roundLocked;
-      document.getElementById('fabBuyDef').disabled = !defOk || state.defHintCount >= MAX_DEF_HINTS || state.coins < 5 || state.roundLocked;
-      document.getElementById('fabBuyChosung').disabled = !choOk || state.unlockedChosung || state.coins < 10 || state.roundLocked;
+      const lCostTxt = freeL ? '무료 1회' : '2C';
+      const dCostTxt = freeD ? '무료 1회' : '5C';
+      const cCostTxt = freeC ? '무료 1회' : '10C';
+      const rCostTxt = freeR ? `무료 ${state.soloFreeRoulette}회` : '3C';
+
+      document.getElementById('specLengthDesc').textContent = state.unlockedLength ? '열림 ✓' : (lenOk ? `🔓 ${lCostTxt} · 글자 수` : `🔒 ${lCostTxt} · 100위 이내`);
+      document.getElementById('specDefDesc').textContent = state.defHintCount >= MAX_DEF_HINTS ? '5/5 완료 ✓' : (defOk ? `🔓 ${dCostTxt} · 1문장 (${state.defHintCount}/5)` : `🔒 ${dCostTxt} · 30위 이내 (${state.defHintCount}/5)`);
+      document.getElementById('specChosungDesc').textContent = state.unlockedChosung ? '열림 ✓' : (choOk ? `🔓 ${cCostTxt} · 초성` : `🔒 ${cCostTxt} · 10위 이내`);
+      document.getElementById('rouletteOddsPill').textContent = lenOk ? `🔓 ${rCostTxt} · 70/22/8% (중복 꽝)` : `🔒 ${rCostTxt} · 100위 이내 (70/22/8%)`;
+
+      document.getElementById('fabRoulette').disabled = !lenOk || (!freeR && state.coins < 3) || state.rouletteSpinning || state.roundLocked;
+      document.getElementById('fabBuyLength').disabled = !lenOk || state.unlockedLength || (!freeL && state.coins < 2) || state.roundLocked;
+      document.getElementById('fabBuyDef').disabled = !defOk || state.defHintCount >= MAX_DEF_HINTS || (!freeD && state.coins < 5) || state.roundLocked;
+      document.getElementById('fabBuyChosung').disabled = !choOk || state.unlockedChosung || (!freeC && state.coins < 10) || state.roundLocked;
     }
 
     function renderHintsUI() {
