@@ -781,6 +781,7 @@
       currentSims: null,
       currentRanks: null,
       topRankedWords: [],
+      currentTop1Score: 50,
 
       guesses: [],
       myAttempts: 0,
@@ -1192,6 +1193,7 @@
         }
         state.currentRanks = rankMap;
         state.topRankedWords = rankedList;
+        state.currentTop1Score = Math.max(1, top1);
         document.getElementById('statTop1').textContent = top1.toFixed(2);
       } else {
         const entries = Object.entries(answer.demoSims).sort((a, b) => b[1][0] - a[1][0]);
@@ -1202,7 +1204,8 @@
         });
         state.currentRanks = rankMap;
         state.topRankedWords = rankedList;
-        document.getElementById('statTop1').textContent = entries[0] ? entries[0][1][0].toFixed(2) : '75.00';
+        state.currentTop1Score = entries[0] ? Math.max(1, entries[0][1][0]) : 75;
+        document.getElementById('statTop1').textContent = state.currentTop1Score.toFixed(2);
       }
       answer.clues = buildFiveClues(answer);
     }
@@ -1522,7 +1525,11 @@
           else if (state.myAttempts < 5) { gained += 2; parts.push('5회미만+2'); }
           else if (state.myAttempts < 10) { gained += 1; parts.push('10회미만+1'); }
           state.coins += gained;
-          saveAccountCoins();
+          if (state.mode === 'multi' && state.syncUrl) {
+            safeSet('deepmantle_coins', state.coins);
+          } else {
+            saveAccountCoins();
+          }
           safeSet('deepmantle_streak', state.streak);
           rewardNote = ` (+${gained}C: ${parts.join(',')})`;
         } else {
@@ -1581,7 +1588,9 @@
 
       state.lastWonRound = state.roundNum;
       const finishedRound = state.roundNum;
+      const solvedWord = state.currentAnswer.word;
 
+      if (state.celebrationTimer) clearInterval(state.celebrationTimer);
       state.celebrationTimer = setInterval(async () => {
         secLeft -= 1;
         if (secLeft <= 0) {
@@ -1590,9 +1599,12 @@
 
           if (state.mode === 'multi' && state.syncUrl) {
             if (isMe && prePickedNext) {
-              const res = winSyncPromise ? await winSyncPromise : null;
-              state.roundNum = (res && res.roundNum) ? res.roundNum : (finishedRound + 1);
-              const serverNext = (res && res.answerWord) ? findAnswerByWord(res.answerWord) : null;
+              // 최대 1.8초만 서버 응답 대기 -> 응답이 늦거나 구버전이어도 무조건 다음 문제로 즉시 전환!
+              const timeout = new Promise(resolve => setTimeout(() => resolve(null), 1800));
+              const res = winSyncPromise ? await Promise.race([winSyncPromise, timeout]) : null;
+              const nextRound = (res && res.roundNum && res.roundNum > finishedRound) ? res.roundNum : (finishedRound + 1);
+              const serverNext = (res && res.answerWord && res.answerWord !== solvedWord) ? findAnswerByWord(res.answerWord) : null;
+              state.roundNum = nextRound;
               loadSpecificAnswer(serverNext || prePickedNext);
             } else {
               state.roundLocked = false;
@@ -2129,8 +2141,9 @@
         return;
       }
       box.innerHTML = state.guesses.map((g, idx) => {
-        const pct = Math.max(2, Math.min(100, g.score));
-        const bar = g.isAnswer ? 'bg-emerald-500' : g.score >= 55 ? 'bg-rose-500' : g.score >= 35 ? 'bg-amber-400' : 'bg-indigo-400';
+        const targetScore = Math.max(1, state.currentTop1Score || 50);
+        const pct = g.isAnswer ? 100 : Math.max(2, Math.min(100, (g.score / targetScore) * 100));
+        const bar = g.isAnswer ? 'bg-emerald-500' : pct >= 85 ? 'bg-rose-500' : pct >= 60 ? 'bg-amber-400' : 'bg-indigo-400';
         return `
           <div class="px-3.5 py-2.5 flex items-center gap-2.5 ${g.isAnswer ? 'bg-emerald-50' : ''}">
             <span class="w-5 text-[11px] font-bold text-slate-400 tabular-nums shrink-0">${idx + 1}</span>
