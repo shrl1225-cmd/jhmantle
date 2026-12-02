@@ -1634,12 +1634,27 @@
               state.roundNum = nextRound;
               loadSpecificAnswer(serverNext || prePickedNext);
             } else {
-              // 다른 유저: 잠금 해제 후 서버 새 라운드 조회 (아직 구버전이면 1.5초 뒤 한 번 더 자동 재조회)
+              // 다른 유저(또는 기존에 이미 정답이 들어가 멈춰있던 방): 먼저 서버 조회 후, 2초 뒤에도 서버가 같은 정답 단어에 멈춰 있으면 자동 자가 복구로 다음 문제 전환!
               state.roundLocked = false;
               cd.textContent = '이동 중...';
               await syncFromServerOnce(false);
-              if (state.roundNum <= finishedRound) {
-                setTimeout(() => { if (state.mode === 'multi') syncFromServerOnce(false); }, 1500);
+              if (state.mode === 'multi' && state.currentAnswer && state.currentAnswer.word === solvedWord) {
+                setTimeout(async () => {
+                  if (state.mode !== 'multi' || !state.currentAnswer || state.currentAnswer.word !== solvedWord) return;
+                  await syncFromServerOnce(false);
+                  if (state.mode === 'multi' && state.currentAnswer && state.currentAnswer.word === solvedWord) {
+                    const recoveryNext = pickNextAnswer();
+                    const res = await pushToSyncServer({
+                      type: 'new_round',
+                      expectedRound: finishedRound,
+                      roundNum: finishedRound + 1,
+                      answerWord: recoveryNext.word
+                    });
+                    state.roundNum = (res && res.roundNum && res.roundNum > finishedRound) ? res.roundNum : (finishedRound + 1);
+                    const serverNext = (res && res.answerWord && res.answerWord !== solvedWord) ? findAnswerByWord(res.answerWord) : null;
+                    loadSpecificAnswer(serverNext || recoveryNext);
+                  }
+                }, 2000);
               }
             }
           } else {
