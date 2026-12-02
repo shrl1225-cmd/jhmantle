@@ -1671,8 +1671,6 @@
 
     function handleRoundWin(winnerName, isMe) {
       state.roundLocked = true;
-      document.getElementById('guessInput').disabled = true;
-      document.getElementById('btnSubmitGuess').disabled = true;
       const elapsedSec = Math.max(1, Math.round((Date.now() - state.roundStartTs) / 1000));
       let rewardNote = '', isJackpot = false;
 
@@ -1816,8 +1814,6 @@
 
     function triggerRemoteWinCelebration(winnerName, solvedWord, nextRoundNum, nextAnsObj) {
       state.roundLocked = true;
-      document.getElementById('guessInput').disabled = true;
-      document.getElementById('btnSubmitGuess').disabled = true;
       state.streak = 0;
       safeSet('deepmantle_streak', 0);
 
@@ -2771,6 +2767,10 @@
       document.getElementById('guessForm').addEventListener('submit', e => {
         e.preventDefault();
         const input = document.getElementById('guessInput');
+        if (state.roundLocked) {
+          input.focus();
+          return;
+        }
         submitWord(input.value, null, true, true);
         input.value = '';
         input.focus();
