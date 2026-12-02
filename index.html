@@ -812,6 +812,7 @@
       soloFreeDef: 1,
       soloFreeChosung: 1,
       lastSeenWinTs: 0,
+      lastSeenDupTs: 0,
 
       passVoters: new Set(),
       boostBaseCount: 0, // 마지막 대표단어 힌트 사용 시점의 유저 입력 개수 (실제 목록 개수 기반으로 정확히 계산!)
@@ -855,6 +856,9 @@
             renderMultiBoostChip();
           } else if (msg.type === 'presence' && msg.name) {
             touchOnlineUser(msg.name, msg.lastWord, msg.lastScore);
+          } else if (msg.type === 'dup_roast' && msg.ts && msg.ts > state.lastSeenDupTs) {
+            state.lastSeenDupTs = msg.ts;
+            triggerGoldfishRoastPopup(msg.word, msg.author);
           }
         };
       }
@@ -1018,6 +1022,12 @@
           state.boostBaseCount = data.boostBaseCount;
         }
         renderMultiBoostChip();
+        if (data.lastDup && data.lastDup.ts && data.lastDup.ts > state.lastSeenDupTs) {
+          state.lastSeenDupTs = data.lastDup.ts;
+          if (Date.now() - data.lastDup.ts < 15000) {
+            triggerGoldfishRoastPopup(data.lastDup.word, data.lastDup.author);
+          }
+        }
         if (data.presence && typeof data.presence === 'object') {
           Object.entries(data.presence).forEach(([uname, ts]) => {
             touchOnlineUser(uname, null, null, ts);
@@ -1491,6 +1501,14 @@
         if (isMe) {
           fb.textContent = `'${word}'은(는) 이미 입력됨 (${existing.score.toFixed(2)}점)`;
           showLastGuess(existing);
+          if (state.mode === 'multi') {
+            const myName = state.user.loggedIn ? state.user.id : '게스트';
+            const ts = Date.now();
+            state.lastSeenDupTs = ts;
+            triggerGoldfishRoastPopup(word, myName);
+            if (state.channel) state.channel.postMessage({ type: 'dup_roast', word, author: myName, ts });
+            pushToSyncServer({ type: 'dup_roast', word, author: myName, ts });
+          }
         }
         return;
       }
@@ -2322,43 +2340,81 @@
     }
 
     let roastTimer = null;
+    function triggerGoldfishRoastPopup(word, author) {
+      if (state.mode !== 'multi' || state.roundLocked) return;
+      const lines = [
+        '🐠 금붕어세요?! 이미 나온 단어인데 ㅋㅋㅋㅋ',
+        '🐠 기억력 3초컷 ㅋㅋㅋㅋ 위 좀 보고 치세요!',
+        '🐠 아까 친 걸 또 치네 금붕어 등극 ㅋㅋㅋ',
+        '🐠 혹시 방금 어항에서 나오셨어요?? ㅋㅋㅋㅋ'
+      ];
+      const popup = document.getElementById('roastPopup');
+      const card = document.getElementById('roastCard');
+      document.getElementById('roastWord').textContent = `"${word}" (중복)`;
+      document.getElementById('roastAuthor').textContent = author || '게스트';
+      document.getElementById('roastScore').textContent = '';
+      document.getElementById('roastLine').textContent = lines[Math.floor(Math.random() * lines.length)];
+
+      card.className = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 text-white';
+      card.style.background = 'linear-gradient(135deg, #0284c7 0%, #4338ca 100%)';
+      card.style.borderColor = '#7dd3fc';
+      card.style.textShadow = '0 1px 3px rgba(0,0,0,0.45)';
+      popup.classList.remove('hidden');
+      card.style.animation = 'none';
+      void card.offsetWidth;
+      card.style.animation = '';
+
+      playTone(330, 0.09, 'triangle', 0.07, 0);
+      playTone(260, 0.14, 'triangle', 0.07, 0.09);
+
+      if (roastTimer) clearTimeout(roastTimer);
+      roastTimer = setTimeout(() => popup.classList.add('hidden'), 2400);
+    }
+
     function triggerMultiRoastPopup(word, author, score, prevMaxScore) {
       if (state.mode !== 'multi' || !author || author === '🤝 협동힌트' || state.roundLocked) return;
       if (prevMaxScore === null) return; // 첫 단어는 비교 기준이 없으므로 패스
 
       const diff = prevMaxScore - score;
-      let lines, cardStyle;
+      let lines, bgStyle, borderStyle;
 
       if (diff <= -15) {
         // 대폭 떡상 (+15점 이상 점프!)
         const jump = Math.abs(diff).toFixed(1);
         lines = [`🚀 +${jump}점 대떡상!! 캐리 미쳤다!!`, `🔥 +${jump}점 수직상승!! 다 비켜!!`, `👑 +${jump}점 갱신!! 천재 등장 ㄷㄷ`];
-        cardStyle = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-gradient-to-r from-amber-500 to-emerald-600 text-white border-yellow-200 backdrop-blur-sm';
+        bgStyle = 'linear-gradient(135deg, #d97706 0%, #059669 100%)';
+        borderStyle = '#fde047';
       } else if (diff < 0) {
         // 일반 최고점 경신!
         const jump = Math.abs(diff).toFixed(1);
         lines = [`오오!! +${jump}점 1등 경신!! 🔥`, `굿굿!! +${jump}점 더 가까워졌다! 👀`, `나이스~ +${jump}점 위로 치고 올라감!`];
-        cardStyle = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-emerald-700/95 text-white border-emerald-300 backdrop-blur-sm';
+        bgStyle = 'linear-gradient(135deg, #047857 0%, #0d9488 100%)';
+        borderStyle = '#6ee7b7';
       } else if (diff < 8) {
         // 구간 1: 아주 근접
         lines = ['오 꽤 근접했는데? 아깝다ㅋㅋ', '살짝 아쉽네~ 한 끗 차이!', '어어 근처까지 왔어!! 👀'];
-        cardStyle = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-indigo-900/92 text-white border-indigo-300 backdrop-blur-sm';
+        bgStyle = 'rgba(49, 46, 129, 0.95)';
+        borderStyle = '#a5b4fc';
       } else if (diff < 20) {
         // 구간 2: 살짝 빗나감
         lines = ['음... 거기 아닌 것 같은데? 🤔', '방향이 살짝 샜는데요?ㅋㅋ', '그쪽 길 아닌 거 같은데...?'];
-        cardStyle = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-slate-900/92 text-white border-amber-300/60 backdrop-blur-sm';
+        bgStyle = 'rgba(15, 23, 42, 0.94)';
+        borderStyle = '#fcd34d';
       } else if (diff < 35) {
         // 구간 3: 꽤 빗나감
         lines = ['아니 그걸 왜 쳐요 ㅋㅋㅋㅋ', '지금 다른 게임 하시는 중? 😂', '갑자기 분위기가 차가워졌는데요ㅋㅋ'];
-        cardStyle = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-slate-900/95 text-white border-orange-400/70 backdrop-blur-sm';
+        bgStyle = 'rgba(15, 23, 42, 0.96)';
+        borderStyle = '#fb923c';
       } else if (diff < 55) {
         // 구간 4: 완전 산으로 감
         lines = ['?ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ', '혹시 방금 눈 감고 쳤어요? 👀', '뇌가 잠시 외출하신 듯 ㅋㅋㅋㅋ'];
-        cardStyle = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-rose-950/95 text-white border-rose-400 backdrop-blur-sm';
+        bgStyle = 'rgba(136, 19, 55, 0.95)';
+        borderStyle = '#fda4af';
       } else {
         // 구간 5: 우주 끝까지 빗나감
         lines = ['이건 진짜 레전드 헛다리 ㅋㅋㅋㅋㅋ', '정답이랑 지구 반대편인데요?? 💀', '??ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ 뭐임??'];
-        cardStyle = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-rose-700/95 text-white border-yellow-300 backdrop-blur-sm';
+        bgStyle = 'rgba(190, 18, 60, 0.96)';
+        borderStyle = '#fde047';
       }
 
       const popup = document.getElementById('roastPopup');
@@ -2368,7 +2424,10 @@
       document.getElementById('roastScore').textContent = `(${score.toFixed(1)}점)`;
       document.getElementById('roastLine').textContent = lines[Math.floor(Math.random() * lines.length)];
 
-      card.className = cardStyle;
+      card.className = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 text-white';
+      card.style.background = bgStyle;
+      card.style.borderColor = borderStyle;
+      card.style.textShadow = '0 1px 3px rgba(0,0,0,0.45)';
       popup.classList.remove('hidden');
       // 재애니메이션 트리거
       card.style.animation = 'none';
