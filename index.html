@@ -866,6 +866,7 @@
       streak: safeGet('deepmantle_streak', 0),
       multiRecords: safeGet('deepmantle_multi_records', []),
       multiAttemptCounts: safeGet('deepmantle_multi_attempts', {}),
+      maxRoundAttempt: safeGet('deepmantle_max_round_att', null),
       myHistory: safeGet('deepmantle_my_history', []),
       syncUrl: safeGet('deepmantle_sync_url', '') || DEFAULT_SYNC_URL,
       syncOk: false,
@@ -1089,6 +1090,13 @@
         if (data.attemptCounts && typeof data.attemptCounts === 'object') {
           state.multiAttemptCounts = data.attemptCounts;
           safeSet('deepmantle_multi_attempts', state.multiAttemptCounts);
+        }
+        if (data.maxRoundAttempt && typeof data.maxRoundAttempt === 'object' && data.maxRoundAttempt.count > 0) {
+          state.maxRoundAttempt = data.maxRoundAttempt;
+          safeSet('deepmantle_max_round_att', state.maxRoundAttempt);
+        } else if (data.maxRoundAttempt === null) {
+          state.maxRoundAttempt = null;
+          safeSet('deepmantle_max_round_att', null);
         }
         if (typeof data.serverCoins === 'number' && data.serverCoinsTs && data.serverCoinsTs > state.lastSeenAdminCoinTs) {
           state.lastSeenAdminCoinTs = data.serverCoinsTs;
@@ -2637,13 +2645,24 @@
       document.getElementById('hofMinAttSub').textContent = minAtt ? `정답: ${minAtt.word}` : '-';
       document.getElementById('hofMinTime').textContent = minTime ? `${minTime.winner} (${formatDuration(minTime.timeSec)})` : '기록 없음';
       document.getElementById('hofMinTimeSub').textContent = minTime ? `정답: ${minTime.word}` : '-';
-      let topAttempter = null;
-      const attEntries = Object.entries(state.multiAttemptCounts || {}).filter(([k, v]) => k && k !== '🤝 협동힌트' && v > 0);
-      for (const [name, count] of attEntries) {
-        if (!topAttempter || count > topAttempter.count) topAttempter = { name, count };
+      let bestRoundAtt = state.maxRoundAttempt && state.maxRoundAttempt.count > 0 ? { ...state.maxRoundAttempt } : null;
+      if (state.mode === 'multi' && state.guesses.length) {
+        const curCounts = {};
+        state.guesses.forEach(g => {
+          if (g.author && g.author !== '🤝 협동힌트') {
+            curCounts[g.author] = (curCounts[g.author] || 0) + 1;
+          }
+        });
+        Object.entries(curCounts).forEach(([name, count]) => {
+          if (!bestRoundAtt || count > bestRoundAtt.count) {
+            bestRoundAtt = { name, count, roundNum: state.roundNum, word: '' };
+          }
+        });
       }
-      document.getElementById('hofMaxAtt').textContent = topAttempter ? `${topAttempter.name} (${topAttempter.count.toLocaleString()}회)` : '기록 없음';
-      document.getElementById('hofMaxAttSub').textContent = topAttempter ? '정답 무관 누적 최다 입력' : '-';
+      document.getElementById('hofMaxAtt').textContent = bestRoundAtt ? `${bestRoundAtt.name} (${bestRoundAtt.count.toLocaleString()}회)` : '기록 없음';
+      document.getElementById('hofMaxAttSub').textContent = bestRoundAtt
+        ? (bestRoundAtt.word ? `한 판 최다 (정답: ${bestRoundAtt.word})` : `ROUND #${bestRoundAtt.roundNum || 1} 한 판 최다`)
+        : '-';
 
       const medals = ['🥇', '🥈', '🥉'];
       document.getElementById('rankingListBody').innerHTML = list.length
@@ -3071,8 +3090,10 @@
       document.getElementById('btnAdminClearRank').addEventListener('click', async () => {
         state.multiRecords = [];
         state.multiAttemptCounts = {};
+        state.maxRoundAttempt = null;
         safeSet('deepmantle_multi_records', []);
         safeSet('deepmantle_multi_attempts', {});
+        safeSet('deepmantle_max_round_att', null);
         if (state.syncUrl) {
           const res = await pushToSyncServer({ type: 'admin_clear_ranking', adminId: state.user.id });
           if (res && res.ok) showToast('👑 서버 랭킹이 전체 초기화되었습니다!');
