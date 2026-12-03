@@ -166,18 +166,8 @@
       </div>
     </main>
 
-    <!-- 4-B. 같이하기 전용 실시간 리액션/고로시 중앙 팝업 (클릭 통과, 입력 방해 없음) -->
-    <div id="roastPopup" class="hidden absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-1/2 z-40 pointer-events-none w-[82%] max-w-[320px]">
-      <div id="roastCard" class="fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-slate-900/90 text-white border-white/25 backdrop-blur-sm">
-        <div class="text-xs font-bold text-slate-300">
-          <span id="roastWord" class="text-amber-300 font-extrabold text-sm">"단어"</span>
-          <span> - </span>
-          <span id="roastAuthor" class="text-white font-extrabold">유저명</span>
-          <span id="roastScore" class="ml-1 text-[11px] text-slate-400"></span>
-        </div>
-        <div id="roastLine" class="text-base font-extrabold mt-1 tracking-tight text-white">?ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ</div>
-      </div>
-    </div>
+    <!-- 4-B. 같이하기 전용 실시간 리액션/고로시 스택 팝업 (최대 3개, 새 팝업이 위로 뜨고 기존 팝업은 아래로 밀림) -->
+    <div id="roastPopup" class="hidden absolute left-1/2 top-[24%] -translate-x-1/2 z-40 pointer-events-none w-[84%] max-w-[330px] flex flex-col gap-2"></div>
 
     <!-- 5. 비동기 룰렛 회전 상태 플로팅 배너 (게임을 막지 않고 선명하게 결과 표시) -->
     <div id="rouletteFloatingChip" class="hidden absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 border-white/40 w-[260px] text-center pointer-events-none">
@@ -2143,62 +2133,35 @@
       let pickedWord = null;
 
       if (state.isRealData) {
-        // 1순위: 초핵심 일상 명사(초급 전체 + 중급 빈도 75↑) 전체에서 탐색 (100위 제한 없음, 정답만 제외)
-        const superHigher = [];
-        for (const item of state.superCommonHintList) {
-          const w = item.word;
-          if (guessedSet.has(w) || w === state.currentAnswer.word) continue;
-          const sc = state.currentSims[item.vocabIdx];
-          if (sc > curMaxScore + 0.1) {
-            superHigher.push({ word: w, score: sc });
-          }
-        }
-
-        if (superHigher.length > 0) {
-          superHigher.sort((a, b) => a.score - b.score);
-          const nextStep =
-            superHigher.find(x => x.score >= curMaxScore + 5.0) ||
-            superHigher.find(x => x.score >= curMaxScore + 2.0) ||
-            superHigher[0];
-          pickedWord = nextStep.word;
-        } else {
-          // 2순위: 초·중급 일상 명사(commonHintWords) 중 1~950위 & 현재 최고점수 초과
-          const upperRank = Math.min(950, state.topRankedWords.length);
-          const commonHigher = [];
-          for (let r = 1; r <= upperRank; r++) {
-            const w = state.topRankedWords[r - 1];
+        // 모든 힌트는 100% 한국어기초사전 순수 명사(answers.json)에서만 선정 (조사·활용형 포함 vocab.json 원천 배제!)
+        const pickFromPool = (pool, minDelta) => {
+          const higher = [];
+          for (const item of pool) {
+            const w = item.word;
             if (!w || guessedSet.has(w) || w === state.currentAnswer.word) continue;
-            const idx = state.wordToIdx.get(w);
-            if (idx === undefined) continue;
-            const sc = state.currentSims[idx];
-            if (sc > curMaxScore + 0.05 && state.commonHintWords.has(w)) {
-              commonHigher.push({ word: w, score: sc });
+            const sc = state.currentSims[item.vocabIdx];
+            if (sc > curMaxScore + minDelta) {
+              higher.push({ word: w, score: sc, freq: item.freqScore || 0 });
             }
           }
-          if (commonHigher.length > 0) {
-            commonHigher.sort((a, b) => a.score - b.score);
-            const nextStep =
-              commonHigher.find(x => x.score >= curMaxScore + 2.0) ||
-              commonHigher[0];
-            pickedWord = nextStep.word;
-          } else {
-            // 3순위(100위 최상위권 보정): 상위 연관어 중 현재 최고점수보다 높은 미입력 단어
-            const anyHigher = [];
-            for (let r = 1; r <= upperRank; r++) {
-              const w = state.topRankedWords[r - 1];
-              if (!w || guessedSet.has(w) || w === state.currentAnswer.word) continue;
-              const idx = state.wordToIdx.get(w);
-              if (idx === undefined) continue;
-              const sc = state.currentSims[idx];
-              if (sc > curMaxScore + 0.01) {
-                anyHigher.push({ word: w, score: sc });
-              }
-            }
-            if (anyHigher.length > 0) {
-              anyHigher.sort((a, b) => a.score - b.score);
-              pickedWord = anyHigher[0].word;
-            }
-          }
+          if (!higher.length) return null;
+          higher.sort((a, b) => a.score - b.score);
+          const nextStep =
+            higher.find(x => x.score >= curMaxScore + 5.0) ||
+            higher.find(x => x.score >= curMaxScore + 2.0) ||
+            higher[0];
+          return nextStep.word;
+        };
+
+        // 1순위: 초핵심 일상 명사(초급 전체 + 중급 빈도 75↑)
+        pickedWord = pickFromPool(state.superCommonHintList, 0.1);
+        // 2순위: 전체 사전 명사 중 고빈도(빈도 60↑) 순수 명사
+        if (!pickedWord) {
+          pickedWord = pickFromPool(state.answers.filter(a => (a.freqScore || 0) >= 60), 0.1);
+        }
+        // 3순위: 전체 사전 명사(조사·활용형 0%) 중 현재 최고점수보다 높은 명사
+        if (!pickedWord) {
+          pickedWord = pickFromPool(state.answers, 0.05);
         }
       } else {
         const higher = Object.entries(state.currentAnswer.demoSims)
@@ -2709,7 +2672,60 @@
       document.getElementById('profileModal').classList.remove('hidden');
     }
 
-    let roastTimer = null;
+    function pushRoastCard({ wordText, authorText, scoreText = '', lineText, bgStyle, borderStyle, duration = 2600 }) {
+      const popup = document.getElementById('roastPopup');
+      if (!popup) return;
+      popup.classList.remove('hidden');
+
+      const card = document.createElement('div');
+      card.className = 'fab-pop rounded-2xl px-3.5 py-2.5 text-center shadow-2xl border-2 text-white transition-all duration-200';
+      card.style.background = bgStyle;
+      card.style.borderColor = borderStyle;
+      card.style.textShadow = '0 1px 3px rgba(0,0,0,0.45)';
+
+      const meta = document.createElement('div');
+      meta.className = 'text-xs font-bold text-slate-200';
+      const wSpan = document.createElement('span');
+      wSpan.className = 'text-amber-300 font-extrabold text-sm';
+      wSpan.textContent = wordText;
+      const sep = document.createElement('span');
+      sep.textContent = ' - ';
+      const aSpan = document.createElement('span');
+      aSpan.className = 'text-white font-extrabold';
+      aSpan.textContent = authorText;
+      meta.appendChild(wSpan);
+      meta.appendChild(sep);
+      meta.appendChild(aSpan);
+      if (scoreText) {
+        const sSpan = document.createElement('span');
+        sSpan.className = 'ml-1 text-[11px] text-slate-200/90';
+        sSpan.textContent = scoreText;
+        meta.appendChild(sSpan);
+      }
+
+      const lineDiv = document.createElement('div');
+      lineDiv.className = 'text-sm font-extrabold mt-0.5 tracking-tight text-white';
+      lineDiv.textContent = lineText;
+
+      card.appendChild(meta);
+      card.appendChild(lineDiv);
+
+      // 새 팝업은 맨 위로 추가하고, 기존 팝업은 자연스럽게 아래로 밀어냄 (최대 3개 유지)
+      popup.prepend(card);
+      while (popup.children.length > 3) {
+        popup.lastElementChild.remove();
+      }
+
+      setTimeout(() => {
+        card.style.opacity = '0';
+        card.style.transform = 'translateY(8px) scale(0.96)';
+        setTimeout(() => {
+          card.remove();
+          if (popup.children.length === 0) popup.classList.add('hidden');
+        }, 200);
+      }, duration);
+    }
+
     function triggerGoldfishRoastPopup(word, author) {
       if (state.mode !== 'multi' || state.roundLocked) return;
       const lines = [
@@ -2733,24 +2749,14 @@
         return;
       }
 
-      const popup = document.getElementById('roastPopup');
-      const card = document.getElementById('roastCard');
-      document.getElementById('roastWord').textContent = `"${word}" (중복)`;
-      document.getElementById('roastAuthor').textContent = author || '게스트';
-      document.getElementById('roastScore').textContent = '';
-      document.getElementById('roastLine').textContent = line;
-
-      card.className = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 text-white';
-      card.style.background = 'linear-gradient(135deg, #0284c7 0%, #4338ca 100%)';
-      card.style.borderColor = '#7dd3fc';
-      card.style.textShadow = '0 1px 3px rgba(0,0,0,0.45)';
-      popup.classList.remove('hidden');
-      card.style.animation = 'none';
-      void card.offsetWidth;
-      card.style.animation = '';
-
-      if (roastTimer) clearTimeout(roastTimer);
-      roastTimer = setTimeout(() => popup.classList.add('hidden'), 2400);
+      pushRoastCard({
+        wordText: `"${word}" (중복)`,
+        authorText: author || '게스트',
+        lineText: line,
+        bgStyle: 'linear-gradient(135deg, #0284c7 0%, #4338ca 100%)',
+        borderStyle: '#7dd3fc',
+        duration: 2600
+      });
     }
 
     function triggerMultiRoastPopup(word, author, score, prevMaxScore) {
@@ -2805,25 +2811,15 @@
         return;
       }
 
-      const popup = document.getElementById('roastPopup');
-      const card = document.getElementById('roastCard');
-      document.getElementById('roastWord').textContent = `"${word}"`;
-      document.getElementById('roastAuthor').textContent = author;
-      document.getElementById('roastScore').textContent = `(${score.toFixed(1)}점)`;
-      document.getElementById('roastLine').textContent = chosenLine;
-
-      card.className = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 text-white';
-      card.style.background = bgStyle;
-      card.style.borderColor = borderStyle;
-      card.style.textShadow = '0 1px 3px rgba(0,0,0,0.45)';
-      popup.classList.remove('hidden');
-      // 재애니메이션 트리거
-      card.style.animation = 'none';
-      void card.offsetWidth;
-      card.style.animation = '';
-
-      if (roastTimer) clearTimeout(roastTimer);
-      roastTimer = setTimeout(() => popup.classList.add('hidden'), 2200);
+      pushRoastCard({
+        wordText: `"${word}"`,
+        authorText: author,
+        scoreText: `(${score.toFixed(1)}점)`,
+        lineText: chosenLine,
+        bgStyle,
+        borderStyle,
+        duration: 2600
+      });
     }
 
     let toastTimer = null;
