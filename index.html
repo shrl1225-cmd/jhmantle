@@ -575,7 +575,8 @@
     ============================================================ */
     const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbzU0q1RQCU598ARDJGE9NV785-cMZl4trjD-Lxe8w4kJ7GSKC8S0WIzYfrQREsBsJK2RQ/exec';
     const ADMIN_IDS = ['종호띠', 'admin']; // 관리자 권한 아이디 목록
-    const POLL_INTERVAL_MS = 2500;
+    const POLL_INTERVAL_MS = 1000;
+    const POLL_BG_INTERVAL_MS = 6000;
     const CHOSUNG = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
     const LEVEL_LABELS = { 0: '초급', 1: '중급', 2: '고급' };
     const HINT_UNLOCK_RANK = { length: 100, roulette: 100, def: 30, chosung: 10 };
@@ -874,6 +875,8 @@
 
       celebrationTimer: null,
       pollTimer: null,
+      pollSeq: 0,
+      pollInFlight: false,
       channel: null
     };
 
@@ -1116,15 +1119,40 @@
     }
 
     function startSyncPolling() {
-      if (state.pollTimer) clearInterval(state.pollTimer);
+      if (state.pollTimer) { clearTimeout(state.pollTimer); state.pollTimer = null; }
+      state.pollSeq += 1;
+      const mySeq = state.pollSeq;
       const st = document.getElementById('syncStatusText');
       if (!state.syncUrl) {
         st.textContent = '현재 상태: 로컬 탭 동기화 (서버 URL 미입력)';
         return;
       }
-      st.textContent = `연결됨: ${state.syncUrl} (2.5초 주기 업로드/리딩)`;
-      state.pollTimer = setInterval(() => syncFromServerOnce(false), POLL_INTERVAL_MS);
+      st.textContent = `연결됨: ${state.syncUrl} (활성 1.0초 / 백그라운드 6초)`;
+
+      const scheduleNext = () => {
+        if (mySeq !== state.pollSeq || !state.syncUrl) return;
+        const delay = document.hidden ? POLL_BG_INTERVAL_MS : POLL_INTERVAL_MS;
+        state.pollTimer = setTimeout(async () => {
+          if (mySeq !== state.pollSeq || !state.syncUrl) return;
+          if (!state.pollInFlight) {
+            state.pollInFlight = true;
+            try { await syncFromServerOnce(false); } finally { state.pollInFlight = false; }
+          }
+          scheduleNext();
+        }, delay);
+      };
+      scheduleNext();
     }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.mode === 'multi' && state.syncUrl) {
+        startSyncPolling();
+        if (!state.pollInFlight) {
+          state.pollInFlight = true;
+          syncFromServerOnce(false).finally(() => { state.pollInFlight = false; });
+        }
+      }
+    });
 
     async function pushToSyncServer(payload) {
       if (!state.syncUrl) return null;
