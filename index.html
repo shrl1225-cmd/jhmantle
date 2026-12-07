@@ -580,6 +580,7 @@
     const LEVEL_LABELS = { 0: '초급', 1: '중급', 2: '고급' };
     const HINT_UNLOCK_RANK = { length: 100, roulette: 100, def: 30, chosung: 10 };
     const MAX_DEF_HINTS = 5;
+    const TOP100_BOOST_MAX = 5;
     const MULTI_PASS_REQUIRED = 3;
     const DEFAULT_PLACEHOLDER = '단어를 입력하세요...';
     const CELEBRATION_PREFIXES = ['🎉 갓벽한 추리!', '🚀 뇌섹남녀 등장!', '🔥 미쳤다, 정답!', '👑 언어 천재!', '⚡ 번개 정답!'];
@@ -846,7 +847,7 @@
 
       passVoters: new Set(),
       boostBaseCount: 0, // 마지막 대표단어 힌트 사용 시점의 유저 입력 개수 (실제 목록 개수 기반으로 정확히 계산!)
-      top100BoostLeft: 3, // 100위 이내 진입 시 입력 횟수와 무관하게 개인당 3회 사용 가능
+      top100BoostLeft: TOP100_BOOST_MAX, // 100위 이내 진입 시 입력 횟수와 무관하게 개인당 5회 사용 가능
       onlineUsers: {},     // { name: { lastSeen, lastWord, lastScore } }
 
       // 플로팅 UI 상태
@@ -1066,8 +1067,8 @@
         if (data.top100BoostUsed && typeof data.top100BoostUsed === 'object') {
           const myBoostName = state.user.loggedIn ? state.user.id : '게스트';
           const serverUsed = Number(data.top100BoostUsed[myBoostName] || 0);
-          const mergedUsed = Math.max(3 - state.top100BoostLeft, serverUsed);
-          state.top100BoostLeft = Math.max(0, 3 - mergedUsed);
+          const mergedUsed = Math.max(TOP100_BOOST_MAX - state.top100BoostLeft, serverUsed);
+          state.top100BoostLeft = Math.max(0, TOP100_BOOST_MAX - mergedUsed);
           saveLocalTop100Used(mergedUsed);
         }
         renderMultiBoostChip();
@@ -1243,7 +1244,7 @@
       state.soloFreeChosung = 1;
       state.passVoters = new Set();
       state.boostBaseCount = 0;
-      state.top100BoostLeft = Math.max(0, 3 - getLocalTop100Used());
+      state.top100BoostLeft = Math.max(0, TOP100_BOOST_MAX - getLocalTop100Used());
       state.roundStartTs = Date.now();
       document.getElementById('levelBadge').textContent = LEVEL_LABELS[state.currentAnswer.level] || '중급';
       document.getElementById('myAttempts').textContent = '0';
@@ -1577,7 +1578,7 @@
       state.soloFreeChosung = 1;
       state.passVoters = new Set();
       state.boostBaseCount = 0;
-      state.top100BoostLeft = Math.max(0, 3 - getLocalTop100Used());
+      state.top100BoostLeft = Math.max(0, TOP100_BOOST_MAX - getLocalTop100Used());
       state.roundStartTs = Date.now();
 
       document.getElementById('levelBadge').textContent = LEVEL_LABELS[state.currentAnswer.level] || '중급';
@@ -1647,7 +1648,7 @@
             fb.textContent = '';
             useMultiBoostHint();
           } else {
-            flashInputNotice('100위 이내 개인 대표단어 힌트 3회를 모두 사용했어요!');
+            flashInputNotice('100위 이내 개인 대표단어 힌트 5회를 모두 사용했어요!');
           }
           return;
         }
@@ -2098,13 +2099,13 @@
     function getLocalTop100Used() {
       const saved = safeGet('deepmantle_top100_used', null);
       if (saved && saved.key === getTop100BoostKey() && typeof saved.used === 'number') {
-        return Math.max(0, Math.min(3, saved.used));
+        return Math.max(0, Math.min(TOP100_BOOST_MAX, saved.used));
       }
       return 0;
     }
 
     function saveLocalTop100Used(used) {
-      safeSet('deepmantle_top100_used', { key: getTop100BoostKey(), used: Math.max(0, Math.min(3, used)) });
+      safeSet('deepmantle_top100_used', { key: getTop100BoostKey(), used: Math.max(0, Math.min(TOP100_BOOST_MAX, used)) });
     }
 
     function renderMultiBoostChip() {
@@ -2113,7 +2114,7 @@
 
       const txt = document.getElementById('multiBoostChipText');
       if (state.bestRank !== null && state.bestRank <= 100) {
-        txt.textContent = state.top100BoostLeft > 0 ? `남은 ${state.top100BoostLeft}/3` : '소진 (0/3)';
+        txt.textContent = state.top100BoostLeft > 0 ? `남은 ${state.top100BoostLeft}/${TOP100_BOOST_MAX}` : `소진 (0/${TOP100_BOOST_MAX})`;
         btn.disabled = state.top100BoostLeft <= 0 || state.roundLocked;
         return;
       }
@@ -2129,7 +2130,7 @@
 
       if (inTop100) {
         if (state.top100BoostLeft <= 0) {
-          return showToast('100위 이내 개인 대표단어 힌트 3회를 모두 사용했어요!');
+          return showToast('100위 이내 개인 대표단어 힌트 5회를 모두 사용했어요!');
         }
       } else {
         const charge = getBoostCharge();
@@ -2145,34 +2146,53 @@
 
       if (state.isRealData) {
         // 모든 힌트는 100% 한국어기초사전 순수 명사(answers.json)에서만 선정 (조사·활용형 포함 vocab.json 원천 배제!)
-        const pickFromPool = (pool, minDelta) => {
-          const higher = [];
+        const pools = [
+          state.superCommonHintList,
+          state.answers.filter(a => (a.freqScore || 0) >= 60),
+          state.answers
+        ];
+        // 점진적 '이내' 상한 구간: 100위 이내(+1→+2→+3→+4→+5점 이내), 100위 밖(+2→+3→+4→+5점 이내)
+        const maxJumpBands = inTop100 ? [1.0, 2.0, 3.0, 4.0, 5.0] : [2.0, 3.0, 4.0, 5.0];
+
+        const pickWithinBand = (pool, maxJump) => {
+          const cands = [];
           for (const item of pool) {
             const w = item.word;
             if (!w || guessedSet.has(w) || w === state.currentAnswer.word) continue;
             const sc = state.currentSims[item.vocabIdx];
-            if (sc > curMaxScore + minDelta) {
-              higher.push({ word: w, score: sc, freq: item.freqScore || 0 });
+            if (sc > curMaxScore + 0.05 && sc <= curMaxScore + maxJump) {
+              cands.push({ word: w, score: sc, freq: item.freqScore || 0 });
             }
           }
-          if (!higher.length) return null;
-          higher.sort((a, b) => a.score - b.score);
-          const nextStep =
-            higher.find(x => x.score >= curMaxScore + 5.0) ||
-            higher.find(x => x.score >= curMaxScore + 2.0) ||
-            higher[0];
-          return nextStep.word;
+          if (!cands.length) return null;
+          // 같은 구간 안에서는 빈도 높은 친숙한 단어 우선, 동률이면 현재 점수에 가까운 순
+          cands.sort((a, b) => (b.freq - a.freq) || (a.score - b.score));
+          return cands[0].word;
         };
 
-        // 1순위: 초핵심 일상 명사(초급 전체 + 중급 빈도 75↑)
-        pickedWord = pickFromPool(state.superCommonHintList, 0.1);
-        // 2순위: 전체 사전 명사 중 고빈도(빈도 60↑) 순수 명사
-        if (!pickedWord) {
-          pickedWord = pickFromPool(state.answers.filter(a => (a.freqScore || 0) >= 60), 0.1);
+        for (const band of maxJumpBands) {
+          for (const pool of pools) {
+            pickedWord = pickWithinBand(pool, band);
+            if (pickedWord) break;
+          }
+          if (pickedWord) break;
         }
-        // 3순위: 전체 사전 명사(조사·활용형 0%) 중 현재 최고점수보다 높은 명사
+
+        // 예외 보정: +5점 이내에 후보가 아예 없는 경우에만 가장 가까운 상위 사전 명사 선택
         if (!pickedWord) {
-          pickedWord = pickFromPool(state.answers, 0.05);
+          const fallback = [];
+          for (const item of state.answers) {
+            const w = item.word;
+            if (!w || guessedSet.has(w) || w === state.currentAnswer.word) continue;
+            const sc = state.currentSims[item.vocabIdx];
+            if (sc > curMaxScore + 0.05) {
+              fallback.push({ word: w, score: sc });
+            }
+          }
+          if (fallback.length) {
+            fallback.sort((a, b) => a.score - b.score);
+            pickedWord = fallback[0].word;
+          }
         }
       } else {
         const higher = Object.entries(state.currentAnswer.demoSims)
@@ -2184,7 +2204,7 @@
 
       if (inTop100) {
         state.top100BoostLeft = Math.max(0, state.top100BoostLeft - 1);
-        saveLocalTop100Used(3 - state.top100BoostLeft);
+        saveLocalTop100Used(TOP100_BOOST_MAX - state.top100BoostLeft);
         if (state.mode === 'multi') {
           const myBoostName = state.user.loggedIn ? state.user.id : '게스트';
           pushToSyncServer({ type: 'top100_boost', roundNum: state.roundNum, user: myBoostName });
@@ -2201,7 +2221,7 @@
       submitWord(pickedWord, '🤝 협동힌트', false, true);
       renderMultiBoostChip();
       showToast(inTop100
-        ? `✨ 대표단어 '${pickedWord}' 공개! (100위 이내 남은 ${state.top100BoostLeft}/3회)`
+        ? `✨ 대표단어 '${pickedWord}' 공개! (100위 이내 남은 ${state.top100BoostLeft}/${TOP100_BOOST_MAX}회)`
         : `✨ 대표단어 '${pickedWord}' 공개!`);
     }
 
