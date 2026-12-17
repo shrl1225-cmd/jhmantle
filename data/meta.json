@@ -1,13 +1,7 @@
 {
-  "vocabSize": 183409,
+  "vocabSize": 181163,
   "dim": 300,
-  "answerCount": 12801,
-  "posCounts": {
-    "명사": 11173,
-    "동사": 499,
-    "형용사": 846,
-    "부사": 283
-  },
+  "answerCount": 24766,
   "vectorChunks": 3,
   "levels": {
     "0": "초급",
