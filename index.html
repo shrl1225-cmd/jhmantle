@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
   <title>종호띠의 깊숙한 맨틀</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
@@ -61,6 +61,21 @@
     .guess-scroll::-webkit-scrollbar { width: 5px; }
     .guess-scroll::-webkit-scrollbar-track { background: transparent; }
     .guess-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .app-shell.compact-ui #roastPopup {
+      display: none !important;
+    }
+    .app-shell.keyboard-open #leftMenuWrap,
+    .app-shell.keyboard-open #centerOnlineWrap,
+    .app-shell.keyboard-open #rightCoinWrap {
+      display: none !important;
+    }
+    .app-shell.keyboard-open header {
+      padding-top: 6px;
+      padding-bottom: 6px;
+    }
+    .app-shell.keyboard-open #guessListContainer {
+      padding-bottom: 8px !important;
+    }
   </style>
 </head>
 <body>
@@ -85,7 +100,9 @@
           <span id="dataSourceDot" class="w-2 h-2 rounded-full bg-amber-400 shrink-0" title="체험 모드 (GitHub data/ 연결 시 실전 자동 전환)"></span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-
+          <button id="btnToggleCompactUI" type="button" class="px-2 py-1 rounded-lg text-[11px] font-extrabold border border-slate-200 bg-slate-50 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 transition-colors">
+            UI 작게
+          </button>
           <button id="btnPassRound" type="button" class="px-2.5 py-1 rounded-lg text-xs font-extrabold border border-slate-200 text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition-colors">
             패스
           </button>
@@ -98,7 +115,7 @@
           <span>시도 <strong id="myAttempts" class="text-slate-800">0</strong></span>
           <span>·</span>
           <span>최고 <strong id="bestRankText" class="text-indigo-600">-</strong></span>
-          <span id="freqInlineWrap" class="hidden">· 빈도 <strong id="freqScoreText" class="text-emerald-700">-</strong>/100</span>
+          <span id="freqInlineWrap" class="hidden">· 빈도 <strong id="freqScoreText" class="text-emerald-700">-</strong>/100<span id="freqSampleWord" class="text-slate-500 font-semibold"></span></span>
         </div>
         <div class="flex items-center gap-1.5">
 
@@ -113,7 +130,6 @@
         <div class="flex flex-wrap gap-1.5">
           <span id="hintLengthChip" class="hidden px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-xs font-extrabold text-sky-900"></span>
           <span id="hintChosungChip" class="hidden px-2.5 py-1 rounded-lg bg-purple-50 border border-purple-200 text-xs font-extrabold text-purple-900"></span>
-          <span id="hintRevealChip" class="hidden px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-xs font-extrabold text-rose-900"></span>
         </div>
         <div id="hintDefBox" class="hidden bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
           <div class="flex items-center justify-between text-[11px] font-extrabold text-amber-800 mb-1">
@@ -125,17 +141,20 @@
       </div>
     </header>
 
-    <!-- 3. 방금 입력한 단어 1줄 하이라이트 (고정) -->
-    <div id="lastGuessBar" class="hidden shrink-0 bg-indigo-50 border-b border-indigo-200 px-3.5 py-2 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2 min-w-0">
-        <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-indigo-600 text-white shrink-0">최근</span>
-        <span id="lastGuessWord" class="text-sm font-extrabold text-slate-900 truncate"></span>
-        <span id="lastGuessAuthor" class="text-[11px] text-slate-500 shrink-0"></span>
+    <!-- 3. 방금 입력한 단어 1줄 하이라이트 (고정 — 모바일에서는 색상/고로시 리액션 통합 표시) -->
+    <div id="lastGuessBar" class="hidden shrink-0 bg-indigo-50 border-b border-indigo-200 px-3 py-1.5 transition-colors duration-200">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span id="lastGuessTag" class="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-indigo-600 text-white shrink-0">최근</span>
+          <span id="lastGuessWord" class="text-sm font-extrabold text-slate-900 truncate"></span>
+          <span id="lastGuessAuthor" class="text-[11px] text-slate-500 shrink-0"></span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span id="lastGuessRank"></span>
+          <span id="lastGuessScore" class="text-sm font-extrabold text-indigo-900 tabular-nums"></span>
+        </div>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <span id="lastGuessRank"></span>
-        <span id="lastGuessScore" class="text-sm font-extrabold text-indigo-900 tabular-nums"></span>
-      </div>
+      <div id="lastGuessReact" class="hidden text-[11px] font-extrabold mt-0.5 truncate"></div>
     </div>
 
     <!-- 4. 메인 게임 영역: 입력된 단어 랭킹 리스트 (화면의 대부분 차지) -->
@@ -147,18 +166,8 @@
       </div>
     </main>
 
-    <!-- 4-B. 같이하기 전용 실시간 리액션/고로시 중앙 팝업 (클릭 통과, 입력 방해 없음) -->
-    <div id="roastPopup" class="hidden absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-1/2 z-40 pointer-events-none w-[82%] max-w-[320px]">
-      <div id="roastCard" class="fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 bg-slate-900/90 text-white border-white/25 backdrop-blur-sm">
-        <div class="text-xs font-bold text-slate-300">
-          <span id="roastWord" class="text-amber-300 font-extrabold text-sm">"단어"</span>
-          <span> - </span>
-          <span id="roastAuthor" class="text-white font-extrabold">유저명</span>
-          <span id="roastScore" class="ml-1 text-[11px] text-slate-400"></span>
-        </div>
-        <div id="roastLine" class="text-base font-extrabold mt-1 tracking-tight text-white">?ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ</div>
-      </div>
-    </div>
+    <!-- 4-B. 같이하기 전용 실시간 리액션/고로시 스택 팝업 (최대 3개, 새 팝업이 위로 뜨고 기존 팝업은 아래로 밀림) -->
+    <div id="roastPopup" class="hidden absolute left-1/2 top-[24%] -translate-x-1/2 z-40 pointer-events-none w-[84%] max-w-[330px] flex flex-col gap-2"></div>
 
     <!-- 5. 비동기 룰렛 회전 상태 플로팅 배너 (게임을 막지 않고 선명하게 결과 표시) -->
     <div id="rouletteFloatingChip" class="hidden absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 border-white/40 w-[260px] text-center pointer-events-none">
@@ -246,7 +255,7 @@
 
         <div class="flex items-center gap-2">
           <span class="px-2.5 py-1 rounded-full bg-slate-900/90 text-white text-[10px] font-bold shadow">
-            글자 · 뜻 · 초성 · 한글자
+            글자 · 뜻 · 초성 선택
           </span>
           <button id="fabChooseSpecific" type="button" class="w-[54px] h-[54px] rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg border-2 border-white flex flex-col items-center justify-center active:scale-95 transition-transform">
             <span class="text-base leading-none">💡</span>
@@ -278,14 +287,6 @@
           <button id="fabBuyChosung" type="button" class="w-[54px] h-[54px] rounded-full bg-purple-600 hover:bg-purple-500 text-white shadow-lg border-2 border-white flex flex-col items-center justify-center active:scale-95 transition-transform disabled:opacity-50">
             <span class="text-sm leading-none">🔤</span>
             <span class="text-[10px] font-extrabold mt-0.5">초성</span>
-          </button>
-        </div>
-
-        <div class="flex items-center gap-2">
-          <span id="specRevealDesc" class="px-2.5 py-1 rounded-full bg-slate-900/90 text-white text-[10px] font-bold shadow">🔒 15C · 모든 힌트 완료 후</span>
-          <button id="fabBuyReveal" type="button" class="w-[54px] h-[54px] rounded-full bg-rose-600 hover:bg-rose-500 text-white shadow-lg border-2 border-white flex flex-col items-center justify-center active:scale-95 transition-transform disabled:opacity-50">
-            <span class="text-sm leading-none">🔍</span>
-            <span class="text-[10px] font-extrabold mt-0.5">한글자</span>
           </button>
         </div>
       </div>
@@ -511,7 +512,6 @@
           <div class="flex justify-between text-slate-700"><span>📏 글자 수 (2C · 100위 이내)</span><strong>룰렛 70%</strong></div>
           <div class="flex justify-between text-slate-700"><span>💡 뜻 1문장씩 최대 5회 (5C · 30위 이내)</span><strong>룰렛 22%</strong></div>
           <div class="flex justify-between text-slate-700"><span>🔤 초성 (10C · 10위 이내)</span><strong>룰렛 8%</strong></div>
-          <div class="flex justify-between text-slate-700"><span>🔍 한 글자 직접 공개 (15C · 모든 힌트 완료 후)</span><strong>최대 N-1자</strong></div>
           <p class="text-[11px] font-bold text-rose-600 pt-0.5">⚠️ 룰렛(3C)은 100위 이내 해금 · 이미 완료된 힌트 당첨 시 꽝(환급 없음)!</p>
         </div>
       </div>
@@ -543,6 +543,25 @@
           <span>🧹 같이하기 랭킹·명예의 전당 전체 초기화</span>
           <span>실행</span>
         </button>
+        <div class="pt-2 border-t border-slate-100 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-extrabold text-slate-700">💰 가입 유저 목록 & 코인 관리</span>
+            <button id="btnAdminRefreshUsers" type="button" class="text-[10px] font-bold text-indigo-600 hover:underline">새로고침</button>
+          </div>
+          <div id="adminUserList" class="max-h-36 overflow-y-auto guess-scroll border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/50 text-xs">
+            <div class="p-3 text-center text-slate-400">유저 목록 불러오는 중...</div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input id="adminCoinUser" type="text" placeholder="유저 선택/입력" class="w-28 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold bg-white" />
+            <input id="adminCoinAmount" type="number" min="0" placeholder="코인 수" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold bg-white" />
+            <button id="btnAdminSetCoins" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shrink-0">적용</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-coin-delta="10" class="admin-coin-delta flex-1 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-extrabold">+10C</button>
+            <button type="button" data-coin-delta="100" class="admin-coin-delta flex-1 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-extrabold">+100C</button>
+            <button type="button" data-coin-delta="500" class="admin-coin-delta flex-1 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-extrabold">+500C</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -556,12 +575,13 @@
     ============================================================ */
     const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbzU0q1RQCU598ARDJGE9NV785-cMZl4trjD-Lxe8w4kJ7GSKC8S0WIzYfrQREsBsJK2RQ/exec';
     const ADMIN_IDS = ['종호띠', 'admin']; // 관리자 권한 아이디 목록
-    const POLL_INTERVAL_MS = 2500;
+    const POLL_INTERVAL_MS = 1000;
+    const POLL_BG_INTERVAL_MS = 6000;
     const CHOSUNG = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
     const LEVEL_LABELS = { 0: '초급', 1: '중급', 2: '고급' };
     const HINT_UNLOCK_RANK = { length: 100, roulette: 100, def: 30, chosung: 10 };
     const MAX_DEF_HINTS = 5;
-    const REVEAL_CHAR_COST = 15;
+    const TOP100_BOOST_MAX = 5;
     const MULTI_PASS_REQUIRED = 3;
     const DEFAULT_PLACEHOLDER = '단어를 입력하세요...';
     const CELEBRATION_PREFIXES = ['🎉 갓벽한 추리!', '🚀 뇌섹남녀 등장!', '🔥 미쳤다, 정답!', '👑 언어 천재!', '⚡ 번개 정답!'];
@@ -816,7 +836,6 @@
       unlockedLength: false,
       unlockedChosung: false,
       defHintCount: 0,
-      revealedIndices: [],
       rouletteSpinning: false,
       // 혼자하기 전용 라운드별 무료 이용권 (룰렛 3회, 글자/뜻/초성 각 1회)
       soloFreeRoulette: 3,
@@ -825,12 +844,20 @@
       soloFreeChosung: 1,
       lastSeenWinTs: 0,
       lastSeenDupTs: 0,
+      lastSeenAdminCoinTs: safeGet('deepmantle_admin_coin_ts', 0),
 
       passVoters: new Set(),
       boostBaseCount: 0, // 마지막 대표단어 힌트 사용 시점의 유저 입력 개수 (실제 목록 개수 기반으로 정확히 계산!)
+      top100BoostLeft: TOP100_BOOST_MAX, // 100위 이내 진입 시 입력 횟수와 무관하게 개인당 5회 사용 가능
       onlineUsers: {},     // { name: { lastSeen, lastWord, lastScore } }
 
       // 플로팅 UI 상태
+      compactUI: (() => {
+        const saved = safeGet('deepmantle_compact_ui', null);
+        if (saved === 'compact') return true;
+        if (saved === 'wide') return false;
+        return window.innerWidth <= 640;
+      })(),
       leftMenuOpen: false,
       coinMenuState: 'closed', // 'closed' | 'main' | 'specific'
       onlinePanelOpen: false,
@@ -840,12 +867,16 @@
       coins: safeGet('deepmantle_coins', 5),
       streak: safeGet('deepmantle_streak', 0),
       multiRecords: safeGet('deepmantle_multi_records', []),
+      multiAttemptCounts: safeGet('deepmantle_multi_attempts', {}),
+      maxRoundAttempt: safeGet('deepmantle_max_round_att', null),
       myHistory: safeGet('deepmantle_my_history', []),
       syncUrl: safeGet('deepmantle_sync_url', '') || DEFAULT_SYNC_URL,
       syncOk: false,
 
       celebrationTimer: null,
       pollTimer: null,
+      pollSeq: 0,
+      pollInFlight: false,
       channel: null
     };
 
@@ -1030,8 +1061,18 @@
         if (data.hints) {
           applySharedHints(data.hints, data.hints.lastBy || null);
         }
+        if (typeof data.roundStartTs === 'number' && data.roundStartTs > 0) {
+          state.roundStartTs = data.roundStartTs;
+        }
         if (typeof data.boostBaseCount === 'number' && data.boostBaseCount > state.boostBaseCount) {
           state.boostBaseCount = data.boostBaseCount;
+        }
+        if (data.top100BoostUsed && typeof data.top100BoostUsed === 'object') {
+          const myBoostName = state.user.loggedIn ? state.user.id : '게스트';
+          const serverUsed = Number(data.top100BoostUsed[myBoostName] || 0);
+          const mergedUsed = Math.max(TOP100_BOOST_MAX - state.top100BoostLeft, serverUsed);
+          state.top100BoostLeft = Math.max(0, TOP100_BOOST_MAX - mergedUsed);
+          saveLocalTop100Used(mergedUsed);
         }
         renderMultiBoostChip();
         if (data.lastDup && data.lastDup.ts && data.lastDup.ts > state.lastSeenDupTs) {
@@ -1050,6 +1091,25 @@
           state.multiRecords = data.multiRecords;
           safeSet('deepmantle_multi_records', state.multiRecords);
         }
+        if (data.attemptCounts && typeof data.attemptCounts === 'object') {
+          state.multiAttemptCounts = data.attemptCounts;
+          safeSet('deepmantle_multi_attempts', state.multiAttemptCounts);
+        }
+        if (data.maxRoundAttempt && typeof data.maxRoundAttempt === 'object' && data.maxRoundAttempt.count > 0) {
+          state.maxRoundAttempt = data.maxRoundAttempt;
+          safeSet('deepmantle_max_round_att', state.maxRoundAttempt);
+        } else if (data.maxRoundAttempt === null) {
+          state.maxRoundAttempt = null;
+          safeSet('deepmantle_max_round_att', null);
+        }
+        if (typeof data.serverCoins === 'number' && data.serverCoinsTs && data.serverCoinsTs > state.lastSeenAdminCoinTs) {
+          state.lastSeenAdminCoinTs = data.serverCoinsTs;
+          safeSet('deepmantle_admin_coin_ts', state.lastSeenAdminCoinTs);
+          state.coins = data.serverCoins;
+          safeSet('deepmantle_coins', state.coins);
+          renderCoinAndFabUI();
+          showToast(`💰 관리자가 코인을 ${state.coins.toLocaleString()}C로 조정했습니다!`);
+        }
         renderOnlineUsers();
       } catch (e) {
         state.syncOk = false;
@@ -1059,15 +1119,40 @@
     }
 
     function startSyncPolling() {
-      if (state.pollTimer) clearInterval(state.pollTimer);
+      if (state.pollTimer) { clearTimeout(state.pollTimer); state.pollTimer = null; }
+      state.pollSeq += 1;
+      const mySeq = state.pollSeq;
       const st = document.getElementById('syncStatusText');
       if (!state.syncUrl) {
         st.textContent = '현재 상태: 로컬 탭 동기화 (서버 URL 미입력)';
         return;
       }
-      st.textContent = `연결됨: ${state.syncUrl} (2.5초 주기 업로드/리딩)`;
-      state.pollTimer = setInterval(() => syncFromServerOnce(false), POLL_INTERVAL_MS);
+      st.textContent = `연결됨: ${state.syncUrl} (활성 1.0초 / 백그라운드 6초)`;
+
+      const scheduleNext = () => {
+        if (mySeq !== state.pollSeq || !state.syncUrl) return;
+        const delay = document.hidden ? POLL_BG_INTERVAL_MS : POLL_INTERVAL_MS;
+        state.pollTimer = setTimeout(async () => {
+          if (mySeq !== state.pollSeq || !state.syncUrl) return;
+          if (!state.pollInFlight) {
+            state.pollInFlight = true;
+            try { await syncFromServerOnce(false); } finally { state.pollInFlight = false; }
+          }
+          scheduleNext();
+        }, delay);
+      };
+      scheduleNext();
     }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.mode === 'multi' && state.syncUrl) {
+        startSyncPolling();
+        if (!state.pollInFlight) {
+          state.pollInFlight = true;
+          syncFromServerOnce(false).finally(() => { state.pollInFlight = false; });
+        }
+      }
+    });
 
     async function pushToSyncServer(payload) {
       if (!state.syncUrl) return null;
@@ -1093,7 +1178,7 @@
     }
 
     function saveAccountCoins() {
-      saveAccountCoins();
+      safeSet('deepmantle_coins', state.coins);
       if (!state.user.loggedIn) return;
       const accounts = safeGet('deepmantle_accounts', {});
       if (accounts[state.user.id]) {
@@ -1124,6 +1209,52 @@
       return d ? { vocabIdx: -1, word: d.word, level: d.level, freqScore: d.freqScore, def: d.clues.join('\n'), clues: [...d.clues], demoSims: d.sims } : null;
     }
 
+    function pickFreqBenchmarkWord(ans) {
+      if (!ans) return '';
+      const ansChars = new Set(Array.from(ans.word || ''));
+      const sharesChar = (w) => Array.from(w).some(ch => ansChars.has(ch));
+
+      if (state.isRealData && Array.isArray(state.answers) && state.answers.length) {
+        const findCands = (freqTol, maxSim) => state.answers.filter(a => {
+          if (!a || !a.word || a.word === ans.word) return false;
+          if (a.word.length < 2 || a.word.length > 5) return false;
+          if (Math.abs((a.freqScore || 0) - (ans.freqScore || 0)) > freqTol) return false;
+          if (sharesChar(a.word)) return false;
+          if (state.currentRanks && state.currentRanks.has(a.word)) return false;
+          const sc = state.currentSims ? state.currentSims[a.vocabIdx] : 0;
+          return sc < maxSim;
+        });
+
+        let cands = findCands(2, 15);
+        if (!cands.length) cands = findCands(5, 25);
+        if (!cands.length) cands = findCands(10, 35);
+        if (cands.length) {
+          const idx = deterministicHash(`${ans.word}:freqRef`) % cands.length;
+          return cands[idx].word;
+        }
+      }
+
+      const f = ans.freqScore || 60;
+      const demoPool = f >= 90 ? ['지하철', '도서관', '컴퓨터']
+        : f >= 80 ? ['우산', '냉장고', '자전거']
+        : f >= 70 ? ['도자기', '망원경', '화분']
+        : f >= 60 ? ['나침반', '모래시계', '연못']
+        : ['풍향계', '해시계', '석탑'];
+      return demoPool.find(w => w !== ans.word && !sharesChar(w)) || demoPool[0];
+    }
+
+    function renderFreqInfo(ans) {
+      const freqWrap = document.getElementById('freqInlineWrap');
+      if (getActiveTier() === 'master' && ans) {
+        freqWrap.classList.remove('hidden');
+        document.getElementById('freqScoreText').textContent = String(ans.freqScore);
+        const refWord = pickFreqBenchmarkWord(ans);
+        document.getElementById('freqSampleWord').textContent = refWord ? ` (예: ${refWord} 급)` : '';
+      } else {
+        freqWrap.classList.add('hidden');
+      }
+    }
+
     function loadSpecificAnswer(ansObj) {
       if (state.celebrationTimer) { clearInterval(state.celebrationTimer); state.celebrationTimer = null; }
       state.currentAnswer = ansObj;
@@ -1135,13 +1266,13 @@
       state.unlockedLength = false;
       state.unlockedChosung = false;
       state.defHintCount = 0;
-      state.revealedIndices = [];
       state.soloFreeRoulette = 3;
       state.soloFreeLength = 1;
       state.soloFreeDef = 1;
       state.soloFreeChosung = 1;
       state.passVoters = new Set();
       state.boostBaseCount = 0;
+      state.top100BoostLeft = Math.max(0, TOP100_BOOST_MAX - getLocalTop100Used());
       state.roundStartTs = Date.now();
       document.getElementById('levelBadge').textContent = LEVEL_LABELS[state.currentAnswer.level] || '중급';
       document.getElementById('myAttempts').textContent = '0';
@@ -1149,11 +1280,7 @@
       document.getElementById('lastGuessBar').classList.add('hidden');
       document.getElementById('guessInput').disabled = false;
       document.getElementById('btnSubmitGuess').disabled = false;
-      const freqWrap = document.getElementById('freqInlineWrap');
-      if (getActiveTier() === 'master') {
-        freqWrap.classList.remove('hidden');
-        document.getElementById('freqScoreText').textContent = String(state.currentAnswer.freqScore);
-      }
+      renderFreqInfo(state.currentAnswer);
       resetTickerNormal();
       renderPassButton();
       renderMultiBoostChip();
@@ -1168,13 +1295,13 @@
       if (state.isRealData) {
         let pool = state.answers;
         if (tier === 'beginner') {
-          pool = state.answers.filter(a => a.level === 0 && a.freqScore >= 50);
-          if (pool.length < 30) pool = state.answers.filter(a => a.level === 0 && a.freqScore >= 35);
+          pool = state.answers.filter(a => a.level === 0 && a.freqScore >= 75);
+          if (pool.length < 30) pool = state.answers.filter(a => a.level === 0 && a.freqScore >= 60);
         } else if (tier === 'intermediate') {
-          pool = state.answers.filter(a => a.level <= 1 && a.freqScore >= 40);
-          if (pool.length < 50) pool = state.answers.filter(a => a.level <= 1 && a.freqScore >= 25);
+          pool = state.answers.filter(a => a.level <= 1 && a.freqScore >= 70);
+          if (pool.length < 50) pool = state.answers.filter(a => a.level <= 1 && a.freqScore >= 55);
         } else {
-          pool = state.answers;
+          pool = state.answers.filter(a => a.freqScore >= 50);
         }
         pool = pool.filter(a => a.word !== '힌트');
         if (!pool.length) pool = state.answers.filter(a => a.word !== '힌트');
@@ -1191,49 +1318,88 @@
       }
     }
 
-    function getMaxDefHints() {
-      return (state.currentAnswer && Array.isArray(state.currentAnswer.clues) && state.currentAnswer.clues.length > 0)
-        ? state.currentAnswer.clues.length
-        : MAX_DEF_HINTS;
+    function deterministicHash(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0);
+    }
+
+    function maskTokenKeepPunct(token) {
+      return token.replace(/[가-힣A-Za-z0-9]/g, '■');
+    }
+
+    function makeProgressiveDefStages(rawDef, seedWord) {
+      const clean = (rawDef || '').replace(/\s+/g, ' ').trim();
+      if (!clean) return ['', '', '', ''];
+      const tokens = clean.split(' ').filter(Boolean);
+
+      // 아주 짧은 뜻(1~2어절)은 글자 단위로 30% -> 55% -> 80% -> 100% 공개
+      if (tokens.length <= 2) {
+        const chars = Array.from(clean);
+        const maskable = [];
+        chars.forEach((ch, idx) => {
+          if (/[가-힣A-Za-z0-9]/.test(ch)) maskable.push(idx);
+        });
+        maskable.sort((a, b) => deterministicHash(`${seedWord}:c:${a}`) - deterministicHash(`${seedWord}:c:${b}`));
+        const buildByRatio = (ratio) => {
+          const keepCount = Math.max(1, Math.round(maskable.length * ratio));
+          const keepSet = new Set(maskable.slice(0, keepCount));
+          return chars.map((ch, idx) => (/[가-힣A-Za-z0-9]/.test(ch) && !keepSet.has(idx)) ? '■' : ch).join('');
+        };
+        return [buildByRatio(0.30), buildByRatio(0.55), buildByRatio(0.80), clean];
+      }
+
+      // 일반 뜻풀이: 어절 단위 결정론적 공개 (같이하기 모든 유저 동일 화면 보장)
+      const lastIdx = tokens.length - 1;
+      const anchorLast = !tokens[lastIdx].includes('〇');
+      const indices = tokens.map((_, idx) => idx).filter(idx => !(anchorLast && idx === lastIdx));
+      indices.sort((a, b) => deterministicHash(`${seedWord}:t:${a}`) - deterministicHash(`${seedWord}:t:${b}`));
+      const revealOrder = anchorLast ? [lastIdx, ...indices] : indices;
+
+      const buildByRatio = (ratio) => {
+        const keepCount = Math.max(1, Math.min(tokens.length - 1, Math.round(tokens.length * ratio)));
+        const keepSet = new Set(revealOrder.slice(0, keepCount));
+        return tokens.map((tok, idx) => keepSet.has(idx) ? tok : maskTokenKeepPunct(tok)).join(' ');
+      };
+      return [buildByRatio(0.30), buildByRatio(0.55), buildByRatio(0.80), clean];
     }
 
     function buildFiveClues(answer) {
-      if (Array.isArray(answer.clues) && answer.clues.length >= 3) {
-        return answer.clues.slice(0, MAX_DEF_HINTS).map(s => maskWordInText(s, answer.word));
-      }
-      const rawDef = maskWordInText(answer.def || '', answer.word);
-      const splitSents = rawDef.split(/(?<=[.!?다])\s+|\n+/).map(s => s.trim()).filter(s => s.length > 4);
-      const isShortDef = splitSents.length <= 1 && rawDef.length <= 35;
-      const targetCount = isShortDef ? 3 : MAX_DEF_HINTS;
-
-      const clues = [];
-      const rawTop = state.topRankedWords;
+      const rawTop = state.topRankedWords || [];
       const top = state.isRealData
         ? rawTop.filter(w => state.commonHintWords.has(w))
         : rawTop;
-      const pickAt = (ratio) => top.length ? top[Math.min(top.length - 1, Math.floor(top.length * ratio))] : null;
-      const wFar1 = pickAt(0.70), wFar2 = pickAt(0.85);
-      const wMid1 = pickAt(0.35), wMid2 = pickAt(0.50);
-      const wNear1 = pickAt(0.12), wNear2 = pickAt(0.20);
-      const wHot1 = top[2] || pickAt(0.03), wHot2 = top[5] || pickAt(0.06);
+      const wHot1 = top[1] || top[0] || null;
+      const wHot2 = top[4] || top[2] || null;
+      const stage5 = (wHot1 && wHot2 && wHot1 !== wHot2)
+        ? `🔥 핵심 연관 키워드: '${wHot1}', '${wHot2}'`
+        : (wHot1 ? `🔥 핵심 연관 키워드: '${wHot1}'` : `한국어기초사전 '${LEVEL_LABELS[answer.level] || '중급'}' 등급 명사`);
 
-      if (isShortDef) {
-        if (wFar1 && wFar2 && wFar1 !== wFar2) clues.push(`넓은 맥락에서 '${wFar1}', '${wFar2}' 같은 단어들과 연결되는 개념이다.`);
-        if (splitSents.length > 0) clues.push(splitSents[0]);
-        else if (rawDef) clues.push(rawDef);
-        if (wHot1 && wHot2 && wHot1 !== wHot2) clues.push(`정답과 가장 밀접한 키워드는 '${wHot1}', '${wHot2}' 쪽에 닿아 있다.`);
-      } else {
-        if (wFar1 && wFar2 && wFar1 !== wFar2) clues.push(`넓은 맥락에서 '${wFar1}', '${wFar2}' 같은 단어들과 연결되는 개념이다.`);
-        if (splitSents.length > 0) clues.push(splitSents[0]);
-        if (splitSents.length > 1) clues.push(splitSents[1]);
-        else if (wMid1 && wMid2 && wMid1 !== wMid2) clues.push(`'${wMid1}', '${wMid2}' 같은 단어와 자주 함께 쓰인다.`);
-        if (wNear1 && wNear2 && wNear1 !== wNear2) clues.push(`의미가 꽤 가까운 이웃 단어로는 '${wNear1}', '${wNear2}' 등이 있다.`);
-        if (wHot1 && wHot2 && wHot1 !== wHot2) clues.push(`정답과 가장 밀접한 키워드는 '${wHot1}', '${wHot2}' 쪽에 닿아 있다.`);
+      if (!state.isRealData && Array.isArray(answer.clues) && answer.clues.length >= MAX_DEF_HINTS) {
+        const baseDef = maskWordInText(answer.clues[0] || answer.def || '', answer.word);
+        const stages = makeProgressiveDefStages(baseDef, answer.word);
+        return [stages[0], stages[1], stages[2], stages[3], stage5];
       }
-      while (clues.length < targetCount) {
-        clues.push(`한국어기초사전 '${LEVEL_LABELS[answer.level]}' 등급의 ${answer.word.length}글자 단어이다.`);
+
+      const rawDef = maskWordInText((answer.def || '').replace(/\n+/g, ' ').trim(), answer.word);
+      if (rawDef) {
+        const stages = makeProgressiveDefStages(rawDef, answer.word);
+        return [stages[0], stages[1], stages[2], stages[3], stage5];
       }
-      return clues.slice(0, targetCount);
+
+      // 혹시 사전 뜻이 비어 있는 예외 단어 대비
+      const pickAt = (ratio) => top.length ? top[Math.min(top.length - 1, Math.floor(top.length * ratio))] : null;
+      const wFar = pickAt(0.50), wMid = pickAt(0.25), wNear = pickAt(0.10);
+      return [
+        wFar ? `넓은 맥락에서 '${wFar}' 쪽과 연결되는 개념이다.` : `한국어기초사전 '${LEVEL_LABELS[answer.level] || '중급'}' 등급 명사`,
+        wMid ? `'${wMid}' 같은 단어와 자주 함께 쓰인다.` : `일상에서 쓰이는 명사이다.`,
+        wNear ? `의미가 가까운 이웃 단어로 '${wNear}' 등이 있다.` : `유사도 상위 단어를 참고해보세요.`,
+        stage5,
+        stage5
+      ];
     }
 
     function computeRoundSimilarities(answer) {
@@ -1434,13 +1600,13 @@
       state.unlockedLength = false;
       state.unlockedChosung = false;
       state.defHintCount = 0;
-      state.revealedIndices = [];
       state.soloFreeRoulette = 3;
       state.soloFreeLength = 1;
       state.soloFreeDef = 1;
       state.soloFreeChosung = 1;
       state.passVoters = new Set();
       state.boostBaseCount = 0;
+      state.top100BoostLeft = Math.max(0, TOP100_BOOST_MAX - getLocalTop100Used());
       state.roundStartTs = Date.now();
 
       document.getElementById('levelBadge').textContent = LEVEL_LABELS[state.currentAnswer.level] || '중급';
@@ -1465,13 +1631,7 @@
           : 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800';
       }
 
-      const freqWrap = document.getElementById('freqInlineWrap');
-      if (getActiveTier() === 'master') {
-        freqWrap.classList.remove('hidden');
-        document.getElementById('freqScoreText').textContent = String(state.currentAnswer.freqScore);
-      } else {
-        freqWrap.classList.add('hidden');
-      }
+      renderFreqInfo(state.currentAnswer);
 
       resetTickerNormal();
       renderPassButton();
@@ -1509,10 +1669,15 @@
       const fb = document.getElementById('inputFeedback');
       if (!word) return;
 
-      // '힌트' 입력 시 5단어 대표단어 힌트 자동 실행 (혼자하기·같이하기 공통, 100위 이내 진입 시 종료, 누적 없음)
+      // '힌트' 입력 시 대표단어 힌트 실행 (100위 밖: 5회 충전 / 100위 이내: 입력 횟수 무관 개인당 3회)
       if (isMe && word === '힌트') {
         if (state.bestRank !== null && state.bestRank <= 100) {
-          flashInputNotice('100위 이내에 도달해 자동 대표단어 힌트가 종료되었습니다!');
+          if (state.top100BoostLeft > 0) {
+            fb.textContent = '';
+            useMultiBoostHint();
+          } else {
+            flashInputNotice('100위 이내 개인 대표단어 힌트 5회를 모두 사용했어요!');
+          }
           return;
         }
         const charge = getBoostCharge();
@@ -1585,6 +1750,11 @@
       renderCoinAndFabUI();
       showLastGuess(entry);
 
+      if (state.mode === 'multi' && displayAuthor && displayAuthor !== '🤝 협동힌트' && isMe) {
+        state.multiAttemptCounts[displayAuthor] = (state.multiAttemptCounts[displayAuthor] || 0) + 1;
+        safeSet('deepmantle_multi_attempts', state.multiAttemptCounts);
+      }
+
       if (broadcast && state.mode === 'multi' && !res.isAnswer) {
         if (state.channel) state.channel.postMessage({ type: 'guess', roundNum: state.roundNum, word, author: displayAuthor });
         pushToSyncServer({ type: 'guess', roundNum: state.roundNum, entry: { word: entry.word, author: entry.author } });
@@ -1602,8 +1772,6 @@
 
     function handleRoundWin(winnerName, isMe) {
       state.roundLocked = true;
-      document.getElementById('guessInput').disabled = true;
-      document.getElementById('btnSubmitGuess').disabled = true;
       const elapsedSec = Math.max(1, Math.round((Date.now() - state.roundStartTs) / 1000));
       let rewardNote = '', isJackpot = false;
 
@@ -1623,6 +1791,13 @@
           state.coins += gained;
           if (state.mode === 'multi' && state.syncUrl) {
             safeSet('deepmantle_coins', state.coins);
+            if (state.user.loggedIn) {
+              const accs = safeGet('deepmantle_accounts', {});
+              if (accs[state.user.id]) {
+                accs[state.user.id].coins = state.coins;
+                safeSet('deepmantle_accounts', accs);
+              }
+            }
           } else {
             saveAccountCoins();
           }
@@ -1653,6 +1828,7 @@
           state.lastSeenWinTs = rec.ts;
           winSyncPromise = pushToSyncServer({
             type: 'win',
+            roundNum: state.roundNum,
             record: rec,
             currentWord: state.currentAnswer.word,
             nextAnswerWord: prePickedNext.word,
@@ -1747,8 +1923,6 @@
 
     function triggerRemoteWinCelebration(winnerName, solvedWord, nextRoundNum, nextAnsObj) {
       state.roundLocked = true;
-      document.getElementById('guessInput').disabled = true;
-      document.getElementById('btnSubmitGuess').disabled = true;
       state.streak = 0;
       safeSet('deepmantle_streak', 0);
 
@@ -1944,14 +2118,32 @@
       return Math.min(5, Math.max(0, getUserGuessCount() - state.boostBaseCount));
     }
 
+    function getTop100BoostKey() {
+      const uid = state.user.loggedIn ? state.user.id : '게스트';
+      const w = state.currentAnswer ? state.currentAnswer.word : '';
+      return `${state.mode}:${state.roundNum}:${w}:${uid}`;
+    }
+
+    function getLocalTop100Used() {
+      const saved = safeGet('deepmantle_top100_used', null);
+      if (saved && saved.key === getTop100BoostKey() && typeof saved.used === 'number') {
+        return Math.max(0, Math.min(TOP100_BOOST_MAX, saved.used));
+      }
+      return 0;
+    }
+
+    function saveLocalTop100Used(used) {
+      safeSet('deepmantle_top100_used', { key: getTop100BoostKey(), used: Math.max(0, Math.min(TOP100_BOOST_MAX, used)) });
+    }
+
     function renderMultiBoostChip() {
       const btn = document.getElementById('btnMultiBoostChip');
       btn.classList.remove('hidden');
 
       const txt = document.getElementById('multiBoostChipText');
       if (state.bestRank !== null && state.bestRank <= 100) {
-        txt.textContent = '종료 (100위↓)';
-        btn.disabled = true;
+        txt.textContent = state.top100BoostLeft > 0 ? `남은 ${state.top100BoostLeft}/${TOP100_BOOST_MAX}` : `소진 (0/${TOP100_BOOST_MAX})`;
+        btn.disabled = state.top100BoostLeft <= 0 || state.roundLocked;
         return;
       }
 
@@ -1962,80 +2154,103 @@
 
     function useMultiBoostHint() {
       if (state.roundLocked) return;
-      if (state.bestRank !== null && state.bestRank <= 100) {
-        return showToast('100위 이내에 도달해 자동 대표단어 힌트가 종료되었습니다!');
-      }
-      const charge = getBoostCharge();
-      if (charge < 5) {
-        return showToast(`힌트를 쓰려면 단어를 ${5 - charge}회 더 입력해 주세요!`);
+      const inTop100 = state.bestRank !== null && state.bestRank <= 100;
+
+      if (inTop100) {
+        if (state.top100BoostLeft <= 0) {
+          return showToast('100위 이내 개인 대표단어 힌트 5회를 모두 사용했어요!');
+        }
+      } else {
+        const charge = getBoostCharge();
+        if (charge < 5) {
+          return showToast(`힌트를 쓰려면 단어를 ${5 - charge}회 더 입력해 주세요!`);
+        }
       }
 
       const guessedSet = new Set(state.guesses.map(g => g.word));
-      // 현재 목록의 최고 점수보다 "반드시 더 높은" 단어만 후보로 선정!
+      // 현재 목록의 최고 점수보다 "반드시 더 높은" 단어만 후보로 선정 (100위 안으로 넘어가는 것도 자연스럽게 허용!)
       const curMaxScore = state.guesses.length ? state.guesses[0].score : -999;
       let pickedWord = null;
 
       if (state.isRealData) {
-        // 1순위: 초핵심 일상 명사(초급 전체 + 중급 빈도 75↑) 전체에서 직접 탐색 (100위 밖 & 현재 최고점수보다 확실히 높은 단어!)
-        const superHigher = [];
-        for (const item of state.superCommonHintList) {
-          const w = item.word;
-          if (guessedSet.has(w) || w === state.currentAnswer.word) continue;
-          const rk = state.currentRanks.get(w);
-          if (rk !== undefined && rk <= 100) continue; // 100위 이내 단어는 제외
-          const sc = state.currentSims[item.vocabIdx];
-          if (sc > curMaxScore + 0.5) {
-            superHigher.push({ word: w, score: sc });
-          }
-        }
+        // 모든 힌트는 100% 한국어기초사전 순수 명사(answers.json)에서만 선정 (조사·활용형 포함 vocab.json 원천 배제!)
+        const pools = [
+          state.superCommonHintList,
+          state.answers.filter(a => (a.freqScore || 0) >= 60),
+          state.answers
+        ];
+        // 점진적 '이내' 상한 구간: 100위 이내(+1→+2→+3→+4→+5점 이내), 100위 밖(+2→+3→+4→+5점 이내)
+        const maxJumpBands = inTop100 ? [1.0, 2.0, 3.0, 4.0, 5.0] : [2.0, 3.0, 4.0, 5.0];
 
-        if (superHigher.length > 0) {
-          // 점수 오름차순 정렬 -> 현재 최고점수보다 +3점 이상 높은 첫 번째 초핵심 일상어를 자연스럽게 선택
-          // (중간에 쉬운 일상어가 비어 있으면 자연스럽게 큼직하게 점프!)
-          superHigher.sort((a, b) => a.score - b.score);
-          // 100점 환산 기준 최소 +5점 이상 점프하는 첫 번째 초핵심 일상어 선택 (없으면 +2점 -> 최상위 순)
-          const nextStep =
-            superHigher.find(x => x.score >= curMaxScore + 5.0) ||
-            superHigher.find(x => x.score >= curMaxScore + 2.0) ||
-            superHigher[superHigher.length - 1];
-          pickedWord = nextStep.word;
-        } else {
-          // 2순위: 초·중급 일상 명사(commonHintWords) 중 101~950위 & 현재 최고점수 초과
-          const upperRank = Math.min(950, state.topRankedWords.length);
-          const commonHigher = [];
-          for (let r = 101; r <= upperRank; r++) {
-            const w = state.topRankedWords[r - 1];
+        const pickWithinBand = (pool, maxJump) => {
+          const cands = [];
+          for (const item of pool) {
+            const w = item.word;
             if (!w || guessedSet.has(w) || w === state.currentAnswer.word) continue;
-            const idx = state.wordToIdx.get(w);
-            if (idx === undefined) continue;
-            const sc = state.currentSims[idx];
-            if (sc > curMaxScore + 0.05 && state.commonHintWords.has(w)) {
-              commonHigher.push({ word: w, score: sc });
+            const sc = state.currentSims[item.vocabIdx];
+            if (sc > curMaxScore + 0.05 && sc <= curMaxScore + maxJump) {
+              cands.push({ word: w, score: sc, freq: item.freqScore || 0 });
             }
           }
-          if (commonHigher.length > 0) {
-            commonHigher.sort((a, b) => a.score - b.score);
-            pickedWord = commonHigher[Math.min(commonHigher.length - 1, Math.floor(commonHigher.length * 0.35))].word;
+          if (!cands.length) return null;
+          // 같은 구간 안에서는 빈도 높은 친숙한 단어 우선, 동률이면 현재 점수에 가까운 순
+          cands.sort((a, b) => (b.freq - a.freq) || (a.score - b.score));
+          return cands[0].word;
+        };
+
+        for (const band of maxJumpBands) {
+          for (const pool of pools) {
+            pickedWord = pickWithinBand(pool, band);
+            if (pickedWord) break;
+          }
+          if (pickedWord) break;
+        }
+
+        // 예외 보정: +5점 이내에 후보가 아예 없는 경우에만 가장 가까운 상위 사전 명사 선택
+        if (!pickedWord) {
+          const fallback = [];
+          for (const item of state.answers) {
+            const w = item.word;
+            if (!w || guessedSet.has(w) || w === state.currentAnswer.word) continue;
+            const sc = state.currentSims[item.vocabIdx];
+            if (sc > curMaxScore + 0.05) {
+              fallback.push({ word: w, score: sc });
+            }
+          }
+          if (fallback.length) {
+            fallback.sort((a, b) => a.score - b.score);
+            pickedWord = fallback[0].word;
           }
         }
       } else {
         const higher = Object.entries(state.currentAnswer.demoSims)
-          .filter(([w, val]) => !guessedSet.has(w) && val[0] > curMaxScore && (val[1] === null || val[1] > 100))
+          .filter(([w, val]) => !guessedSet.has(w) && w !== state.currentAnswer.word && val[0] > curMaxScore)
           .sort((a, b) => a[1][0] - b[1][0]);
         if (higher.length) pickedWord = higher[0][0];
       }
-      if (!pickedWord) return showToast('현재 점수보다 높은 100위 밖 대표단어가 더 이상 없어요!');
+      if (!pickedWord) return showToast('현재 점수보다 더 높은 대표단어가 더 이상 없어요! 바로 정답에 도전해보세요!');
 
-      state.boostBaseCount = getUserGuessCount();
-      if (state.mode === 'multi') {
-        if (state.channel) state.channel.postMessage({ type: 'boost_reset', roundNum: state.roundNum, baseCount: state.boostBaseCount });
-        pushToSyncServer({ type: 'boost_reset', roundNum: state.roundNum, baseCount: state.boostBaseCount });
+      if (inTop100) {
+        state.top100BoostLeft = Math.max(0, state.top100BoostLeft - 1);
+        saveLocalTop100Used(TOP100_BOOST_MAX - state.top100BoostLeft);
+        if (state.mode === 'multi') {
+          const myBoostName = state.user.loggedIn ? state.user.id : '게스트';
+          pushToSyncServer({ type: 'top100_boost', roundNum: state.roundNum, user: myBoostName });
+        }
+      } else {
+        state.boostBaseCount = getUserGuessCount();
+        if (state.mode === 'multi') {
+          if (state.channel) state.channel.postMessage({ type: 'boost_reset', roundNum: state.roundNum, baseCount: state.boostBaseCount });
+          pushToSyncServer({ type: 'boost_reset', roundNum: state.roundNum, baseCount: state.boostBaseCount });
+        }
       }
       playTone(659, 0.1, 'triangle', 0.09, 0);
       playTone(987, 0.15, 'triangle', 0.09, 0.08);
       submitWord(pickedWord, '🤝 협동힌트', false, true);
       renderMultiBoostChip();
-      showToast(`✨ 대표단어 '${pickedWord}' 공개!`);
+      showToast(inTop100
+        ? `✨ 대표단어 '${pickedWord}' 공개! (100위 이내 남은 ${state.top100BoostLeft}/${TOP100_BOOST_MAX}회)`
+        : `✨ 대표단어 '${pickedWord}' 공개!`);
     }
 
     /* ============================================================
@@ -2067,18 +2282,8 @@
       if (hints.length && !state.unlockedLength) { state.unlockedLength = true; changed = true; }
       if (hints.chosung && !state.unlockedChosung) { state.unlockedChosung = true; changed = true; }
       if (typeof hints.defCount === 'number' && hints.defCount > state.defHintCount) {
-        state.defHintCount = Math.min(getMaxDefHints(), hints.defCount);
+        state.defHintCount = Math.min(MAX_DEF_HINTS, hints.defCount);
         changed = true;
-      }
-      if (Array.isArray(hints.revealedIndices) && state.currentAnswer) {
-        const maxLen = state.currentAnswer.word.length;
-        for (const idx of hints.revealedIndices) {
-          if (Number.isInteger(idx) && idx >= 0 && idx < maxLen && !state.revealedIndices.includes(idx)) {
-            state.revealedIndices.push(idx);
-            changed = true;
-          }
-        }
-        state.revealedIndices.sort((a, b) => a - b);
       }
       if (changed) {
         renderHintsUI();
@@ -2093,7 +2298,6 @@
         length: state.unlockedLength,
         chosung: state.unlockedChosung,
         defCount: state.defHintCount,
-        revealedIndices: [...state.revealedIndices],
         lastBy: myName
       };
       if (state.channel) {
@@ -2108,8 +2312,7 @@
       if (!isRankUnlocked(req)) return showToast(`상위 ${req}위 이내 도달 시 해금됩니다!`);
       if (type === 'length' && state.unlockedLength) return showToast('이미 열려 있는 힌트예요!');
       if (type === 'chosung' && state.unlockedChosung) return showToast('이미 열려 있는 힌트예요!');
-      const maxDef = getMaxDefHints();
-      if (type === 'def' && state.defHintCount >= maxDef) return showToast(`뜻 힌트 ${maxDef}문장이 모두 열렸어요!`);
+      if (type === 'def' && state.defHintCount >= MAX_DEF_HINTS) return showToast('뜻 힌트 5단계가 모두 열렸어요!');
 
       // 혼자하기는 각 힌트 1회 무료, 같이하기에서도 30위 이내 뜻 힌트 첫 1회는 무료!
       const isFreeHint =
@@ -2139,48 +2342,7 @@
       setCoinMenu('closed');
       renderHintsUI();
       syncHintsToRoom();
-      showToast(type === 'def' ? `💡 뜻 힌트 ${state.defHintCount}/${maxDef} 공개!` : `${label} 공개!`);
-    }
-
-    function isAllHintsUnlocked() {
-      return state.unlockedLength && state.unlockedChosung && state.defHintCount >= getMaxDefHints();
-    }
-
-    function getMaxRevealCount() {
-      return state.currentAnswer ? Math.max(0, state.currentAnswer.word.length - 1) : 0;
-    }
-
-    function buyRevealChar() {
-      if (state.roundLocked || !state.currentAnswer) return;
-      if (!isAllHintsUnlocked()) {
-        return showToast('글자 수 · 뜻 · 초성 힌트를 모두 연 뒤에 사용할 수 있어요!');
-      }
-      const maxReveal = getMaxRevealCount();
-      if (state.revealedIndices.length >= maxReveal) {
-        return showToast(`최대 ${maxReveal}글자까지 모두 공개되었어요!`);
-      }
-      if (state.coins < REVEAL_CHAR_COST) {
-        return showToast(`코인이 부족해요! (필요 ${REVEAL_CHAR_COST}C / 보유 ${state.coins}C)`);
-      }
-
-      const word = state.currentAnswer.word;
-      const unrevealed = [];
-      for (let i = 0; i < word.length; i++) {
-        if (!state.revealedIndices.includes(i)) unrevealed.push(i);
-      }
-      if (!unrevealed.length) return;
-
-      state.coins -= REVEAL_CHAR_COST;
-      saveAccountCoins();
-      const pickedIdx = unrevealed[Math.floor(Math.random() * unrevealed.length)];
-      state.revealedIndices.push(pickedIdx);
-      state.revealedIndices.sort((a, b) => a - b);
-
-      playTone(880, 0.14, 'triangle', 0.09, 0);
-      setCoinMenu('closed');
-      renderHintsUI();
-      syncHintsToRoom();
-      showToast(`🔍 ${pickedIdx + 1}번째 글자 '${word[pickedIdx]}' 공개!`);
+      showToast(type === 'def' ? `💡 뜻 힌트 ${state.defHintCount}/5 공개!` : `${label} 공개!`);
     }
 
     function spinRoulette() {
@@ -2201,13 +2363,17 @@
       const chip = document.getElementById('rouletteFloatingChip');
       const title = document.getElementById('rouletteFloatTitle');
       const sub = document.getElementById('rouletteFloatSub');
-      chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 border-white/40 w-[260px] text-center pointer-events-none';
+      chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 w-[260px] text-center pointer-events-none';
+      chip.style.background = 'linear-gradient(135deg, #4f46e5, #7c3aed)';
+      chip.style.borderColor = 'rgba(255,255,255,0.45)';
+      chip.style.color = '#ffffff';
+      title.textContent = '🎲 룰렛 돌아가는 중...';
       title.classList.add('roulette-spin');
       sub.textContent = '계속 단어를 입력하셔도 됩니다!';
 
       const r = Math.random() * 100;
       const outcome = r < 70 ? 'length' : (r < 92 ? 'def' : 'chosung');
-      const labels = ['📏 글자 수 (70%)', '💡 뜻 +1문장 (22%)', '🔤 초성 (8%)'];
+      const labels = ['📏 글자 수 (70%)', '💡 뜻 +1단계 (22%)', '🔤 초성 (8%)'];
       let tick = 0;
       const iv = setInterval(() => { title.textContent = `🎲 ${labels[tick % 3]}`; sfxTick(); tick++; }, 110);
 
@@ -2230,21 +2396,27 @@
         const outcomeName = outcome === 'length' ? '글자 수' : (outcome === 'def' ? '뜻 힌트' : '초성 힌트');
         if (outcome === 'length') { if (state.unlockedLength) bust = true; else state.unlockedLength = true; }
         else if (outcome === 'chosung') { if (state.unlockedChosung) bust = true; else state.unlockedChosung = true; }
-        else if (outcome === 'def') { if (state.defHintCount >= getMaxDefHints()) bust = true; else state.defHintCount += 1; }
+        else if (outcome === 'def') { if (state.defHintCount >= MAX_DEF_HINTS) bust = true; else state.defHintCount += 1; }
 
         if (bust) {
           sfxBust();
-          chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 bg-rose-600 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 border-white/40 w-[260px] text-center pointer-events-none';
+          chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 w-[260px] text-center pointer-events-none';
+          chip.style.background = 'linear-gradient(135deg, #e11d48, #be123c)';
+          chip.style.borderColor = 'rgba(254,205,211,0.75)';
+          chip.style.color = '#ffffff';
           title.textContent = `💥 꽝! (${outcomeName} 중복)`;
           sub.textContent = '이미 열려 있는 힌트여서 환급 없음';
           showToast(`💥 룰렛 꽝! 이미 열린 ${outcomeName}이(가) 나왔어요.`);
         } else {
           playTone(880, 0.15, 'triangle', 0.1, 0);
-          chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 border-white/40 w-[260px] text-center pointer-events-none';
+          chip.className = 'absolute left-1/2 -translate-x-1/2 bottom-[132px] z-50 text-white px-4 py-2.5 rounded-2xl shadow-2xl border-2 w-[260px] text-center pointer-events-none';
+          chip.style.background = 'linear-gradient(135deg, #059669, #047857)';
+          chip.style.borderColor = 'rgba(167,243,208,0.8)';
+          chip.style.color = '#ffffff';
           title.textContent = outcome === 'length'
             ? `🎉 📏 글자 수 당첨! (${state.currentAnswer.word.length}자)`
             : outcome === 'def'
-            ? `🎉 💡 뜻 힌트 ${state.defHintCount}/${getMaxDefHints()} 당첨!`
+            ? `🎉 💡 뜻 힌트 ${state.defHintCount}/5 당첨!`
             : `🔥 8% 초성 당첨! (${getChosung(state.currentAnswer.word)})`;
           sub.textContent = '상단 힌트 영역에 공개되었습니다!';
           syncHintsToRoom();
@@ -2279,28 +2451,20 @@
       const rCostTxt = freeR ? `무료 ${state.soloFreeRoulette}회` : '3C';
 
       document.getElementById('specLengthDesc').textContent = state.unlockedLength ? '열림 ✓' : (lenOk ? `🔓 ${lCostTxt} · 글자 수` : `🔒 ${lCostTxt} · 100위 이내`);
-      const maxDef = getMaxDefHints();
-      document.getElementById('specDefDesc').textContent = state.defHintCount >= maxDef ? `${maxDef}/${maxDef} 완료 ✓` : (defOk ? `🔓 ${dCostTxt} · 1문장 (${state.defHintCount}/${maxDef})` : `🔒 ${dCostTxt} · 30위 이내 (${state.defHintCount}/${maxDef})`);
+      document.getElementById('specDefDesc').textContent = state.defHintCount >= MAX_DEF_HINTS ? '5/5 완료 ✓' : (defOk ? `🔓 ${dCostTxt} · 단계 공개 (${state.defHintCount}/5)` : `🔒 ${dCostTxt} · 30위 이내 (${state.defHintCount}/5)`);
       document.getElementById('specChosungDesc').textContent = state.unlockedChosung ? '열림 ✓' : (choOk ? `🔓 ${cCostTxt} · 초성` : `🔒 ${cCostTxt} · 10위 이내`);
-      const allHintsOk = isAllHintsUnlocked();
-      const maxReveal = getMaxRevealCount();
-      const revCnt = state.revealedIndices.length;
-      document.getElementById('specRevealDesc').textContent = revCnt >= maxReveal && maxReveal > 0
-        ? `최대 공개 (${revCnt}/${maxReveal}) ✓`
-        : (allHintsOk ? `🔓 ${REVEAL_CHAR_COST}C · 1글자 공개 (${revCnt}/${maxReveal})` : `🔒 ${REVEAL_CHAR_COST}C · 모든 힌트 완료 후`);
       document.getElementById('rouletteOddsPill').textContent = lenOk ? `🔓 ${rCostTxt} · 70/22/8% (중복 꽝)` : `🔒 ${rCostTxt} · 100위 이내 (70/22/8%)`;
 
       document.getElementById('fabRoulette').disabled = !lenOk || (!freeR && state.coins < 3) || state.rouletteSpinning || state.roundLocked;
       document.getElementById('fabBuyLength').disabled = !lenOk || state.unlockedLength || (!freeL && state.coins < 2) || state.roundLocked;
-      document.getElementById('fabBuyDef').disabled = !defOk || state.defHintCount >= maxDef || (!freeD && state.coins < 5) || state.roundLocked;
+      document.getElementById('fabBuyDef').disabled = !defOk || state.defHintCount >= MAX_DEF_HINTS || (!freeD && state.coins < 5) || state.roundLocked;
       document.getElementById('fabBuyChosung').disabled = !choOk || state.unlockedChosung || (!freeC && state.coins < 10) || state.roundLocked;
-      document.getElementById('fabBuyReveal').disabled = !allHintsOk || revCnt >= maxReveal || state.coins < REVEAL_CHAR_COST || state.roundLocked;
     }
 
     function renderHintsUI() {
       const area = document.getElementById('activeHintsArea');
       const ans = state.currentAnswer;
-      const any = state.unlockedLength || state.unlockedChosung || state.defHintCount > 0 || state.revealedIndices.length > 0;
+      const any = state.unlockedLength || state.unlockedChosung || state.defHintCount > 0;
       area.classList.toggle('hidden', !any);
 
       const lenEl = document.getElementById('hintLengthChip');
@@ -2315,21 +2479,18 @@
         choEl.textContent = `🔤 ${getChosung(ans.word)}`;
       } else choEl.classList.add('hidden');
 
-      const revEl = document.getElementById('hintRevealChip');
-      if (state.revealedIndices.length > 0) {
-        revEl.classList.remove('hidden');
-        const chosungStr = getChosung(ans.word);
-        const masked = Array.from(ans.word).map((ch, idx) =>
-          state.revealedIndices.includes(idx) ? ch : chosungStr[idx]
-        ).join(' ');
-        revEl.textContent = `🔍 ${masked} (${state.revealedIndices.length}/${getMaxRevealCount()}자)`;
-      } else revEl.classList.add('hidden');
-
       const defBox = document.getElementById('hintDefBox');
       if (state.defHintCount > 0) {
         defBox.classList.remove('hidden');
-        document.getElementById('hintDefProgress').textContent = `${state.defHintCount}/${getMaxDefHints()}`;
-        document.getElementById('hintDefList').innerHTML = ans.clues.slice(0, state.defHintCount).map(s => `<li>${s}</li>`).join('');
+        const stageLabels = ['30% 공개', '55% 공개', '80% 공개', '원문 100%', '원문 + 핵심어'];
+        const curStage = Math.min(MAX_DEF_HINTS, state.defHintCount);
+        document.getElementById('hintDefProgress').textContent = `${curStage}/${MAX_DEF_HINTS} · ${stageLabels[curStage - 1]}`;
+        const defIdx = Math.min(curStage - 1, 3);
+        const items = [`<li class="list-none font-semibold">${ans.clues[defIdx] || ''}</li>`];
+        if (curStage >= 5 && ans.clues[4]) {
+          items.push(`<li class="list-none font-extrabold text-amber-900 pt-1 border-t border-amber-200/70">${ans.clues[4]}</li>`);
+        }
+        document.getElementById('hintDefList').innerHTML = items.join('');
       } else defBox.classList.add('hidden');
 
       renderCoinAndFabUI();
@@ -2344,6 +2505,63 @@
       return `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-400">-</span>`;
     }
 
+    function isMobileCompactView() {
+      return !!state.compactUI;
+    }
+
+    function applyCompactUIState() {
+      const appShell = document.querySelector('.app-shell');
+      if (appShell) appShell.classList.toggle('compact-ui', !!state.compactUI);
+      const btn = document.getElementById('btnToggleCompactUI');
+      if (btn) {
+        btn.textContent = state.compactUI ? 'UI 크게' : 'UI 작게';
+        btn.title = state.compactUI ? '데스크톱 1열 큰 화면으로 전환' : '모바일 2열 압축 화면으로 전환';
+      }
+      renderGuessList();
+      if (!state.compactUI) {
+        applyLastGuessBarTheme(null);
+      }
+    }
+
+    function applyLastGuessBarTheme(theme) {
+      const bar = document.getElementById('lastGuessBar');
+      const tag = document.getElementById('lastGuessTag');
+      const wordEl = document.getElementById('lastGuessWord');
+      const authorEl = document.getElementById('lastGuessAuthor');
+      const scoreEl = document.getElementById('lastGuessScore');
+      const reactEl = document.getElementById('lastGuessReact');
+
+      if (!theme) {
+        bar.style.background = '';
+        bar.style.borderBottomColor = '';
+        bar.style.color = '';
+        tag.style.background = '';
+        tag.style.color = '';
+        wordEl.style.color = '';
+        authorEl.style.color = '';
+        scoreEl.style.color = '';
+        reactEl.classList.add('hidden');
+        reactEl.textContent = '';
+        return;
+      }
+      bar.style.background = theme.bg;
+      bar.style.borderBottomColor = theme.border || 'rgba(255,255,255,0.25)';
+      bar.style.color = '#ffffff';
+      tag.style.background = 'rgba(255,255,255,0.22)';
+      tag.style.color = '#ffffff';
+      wordEl.style.color = '#ffffff';
+      authorEl.style.color = 'rgba(255,255,255,0.85)';
+      scoreEl.style.color = '#fef08a';
+      if (theme.reactText) {
+        reactEl.textContent = theme.reactText;
+        reactEl.style.color = 'rgba(255,255,255,0.95)';
+        reactEl.classList.remove('hidden');
+      } else {
+        reactEl.classList.add('hidden');
+        reactEl.textContent = '';
+      }
+    }
+
     function showLastGuess(g) {
       const bar = document.getElementById('lastGuessBar');
       bar.classList.remove('hidden');
@@ -2351,6 +2569,43 @@
       document.getElementById('lastGuessAuthor').textContent = state.mode === 'multi' ? g.author : '';
       document.getElementById('lastGuessScore').textContent = g.isAnswer ? '정답!' : g.score.toFixed(2);
       document.getElementById('lastGuessRank').innerHTML = getRankBadgeHTML(g);
+
+      if (isMobileCompactView()) {
+        if (g.isAnswer) {
+          applyLastGuessBarTheme({ bg: 'linear-gradient(135deg, #059669, #047857)', border: '#6ee7b7' });
+        } else if (g.score >= 85) {
+          applyLastGuessBarTheme({ bg: 'linear-gradient(135deg, #e11d48, #be123c)', border: '#fda4af' });
+        } else if (g.score >= 60) {
+          applyLastGuessBarTheme({ bg: 'linear-gradient(135deg, #d97706, #b45309)', border: '#fde68a' });
+        } else {
+          applyLastGuessBarTheme(null);
+        }
+      } else {
+        applyLastGuessBarTheme(null);
+      }
+    }
+
+    function renderCompactCellHTML(g, rankIndex) {
+      if (!g) {
+        return `<div class="px-2.5 py-1.5 flex items-center justify-between text-slate-300 text-xs min-h-[38px]"><span class="w-4 text-[10px] font-bold tabular-nums">${rankIndex}</span><span class="flex-1 text-center text-[10px]">-</span></div>`;
+      }
+      const pct = g.isAnswer ? 100 : Math.max(2, Math.min(100, g.score));
+      const bar = g.isAnswer ? 'bg-emerald-500' : pct >= 85 ? 'bg-rose-500' : pct >= 60 ? 'bg-amber-400' : 'bg-indigo-400';
+      const scoreColor = g.isAnswer ? 'text-emerald-600' : pct >= 85 ? 'text-rose-600' : pct >= 60 ? 'text-amber-700' : 'text-slate-700';
+      const rankPin = g.rank !== null && g.rank <= 10 ? '🔥' : (g.rank !== null && g.rank <= 30 ? '⚡' : '');
+      return `
+        <div class="px-2.5 py-1.5 flex flex-col justify-center min-h-[38px] ${g.isAnswer ? 'bg-emerald-50' : ''}">
+          <div class="flex items-center justify-between gap-1">
+            <div class="flex items-center gap-1 min-w-0">
+              <span class="w-4 text-[10px] font-extrabold ${rankIndex <= 3 ? 'text-indigo-600' : 'text-slate-400'} tabular-nums shrink-0">${rankIndex}</span>
+              <span class="text-xs font-extrabold text-slate-900 truncate">${rankPin}${g.word}</span>
+            </div>
+            <span class="text-xs font-extrabold ${scoreColor} tabular-nums shrink-0">${g.isAnswer ? '정답!' : g.score.toFixed(1)}</span>
+          </div>
+          <div class="w-full h-[3px] bg-slate-100 rounded-full mt-1 overflow-hidden">
+            <div class="h-full ${bar} rounded-full" style="width:${pct}%"></div>
+          </div>
+        </div>`;
     }
 
     function renderGuessList() {
@@ -2364,6 +2619,37 @@
           </div>`;
         return;
       }
+
+      if (isMobileCompactView()) {
+        const top10 = state.guesses.slice(0, 10);
+        const rows = [];
+        for (let i = 0; i < 5; i++) {
+          const leftG = top10[i] || null;
+          const rightG = top10[i + 5] || null;
+          if (!leftG && !rightG) break;
+          rows.push(`
+            <div class="grid grid-cols-2 divide-x divide-slate-100">
+              ${renderCompactCellHTML(leftG, i + 1)}
+              ${renderCompactCellHTML(rightG, i + 6)}
+            </div>`);
+        }
+        let html = `<div class="divide-y divide-slate-100">${rows.join('')}</div>`;
+        if (state.guesses.length > 10) {
+          const rest = state.guesses.slice(10);
+          const restRows = [];
+          for (let i = 0; i < rest.length; i += 2) {
+            restRows.push(`
+              <div class="grid grid-cols-2 divide-x divide-slate-100">
+                ${renderCompactCellHTML(rest[i], 11 + i)}
+                ${rest[i + 1] ? renderCompactCellHTML(rest[i + 1], 12 + i) : '<div></div>'}
+              </div>`);
+          }
+          html += `<div class="px-2.5 py-1 bg-slate-50 border-y border-slate-100 text-[10px] font-bold text-slate-400 text-center">11위 이하 (${rest.length}개)</div><div class="divide-y divide-slate-100">${restRows.join('')}</div>`;
+        }
+        box.innerHTML = html;
+        return;
+      }
+
       box.innerHTML = state.guesses.map((g, idx) => {
         const pct = g.isAnswer ? 100 : Math.max(2, Math.min(100, g.score));
         const bar = g.isAnswer ? 'bg-emerald-500' : pct >= 85 ? 'bg-rose-500' : pct >= 60 ? 'bg-amber-400' : 'bg-indigo-400';
@@ -2407,8 +2693,24 @@
       document.getElementById('hofMinAttSub').textContent = minAtt ? `정답: ${minAtt.word}` : '-';
       document.getElementById('hofMinTime').textContent = minTime ? `${minTime.winner} (${formatDuration(minTime.timeSec)})` : '기록 없음';
       document.getElementById('hofMinTimeSub').textContent = minTime ? `정답: ${minTime.word}` : '-';
-      document.getElementById('hofMaxAtt').textContent = maxAtt ? `${maxAtt.winner} (${maxAtt.attempts}회)` : '기록 없음';
-      document.getElementById('hofMaxAttSub').textContent = maxAtt ? `정답: ${maxAtt.word}` : '-';
+      let bestRoundAtt = state.maxRoundAttempt && state.maxRoundAttempt.count > 0 ? { ...state.maxRoundAttempt } : null;
+      if (state.mode === 'multi' && state.guesses.length) {
+        const curCounts = {};
+        state.guesses.forEach(g => {
+          if (g.author && g.author !== '🤝 협동힌트') {
+            curCounts[g.author] = (curCounts[g.author] || 0) + 1;
+          }
+        });
+        Object.entries(curCounts).forEach(([name, count]) => {
+          if (!bestRoundAtt || count > bestRoundAtt.count) {
+            bestRoundAtt = { name, count, roundNum: state.roundNum, word: '' };
+          }
+        });
+      }
+      document.getElementById('hofMaxAtt').textContent = bestRoundAtt ? `${bestRoundAtt.name} (${bestRoundAtt.count.toLocaleString()}회)` : '기록 없음';
+      document.getElementById('hofMaxAttSub').textContent = bestRoundAtt
+        ? (bestRoundAtt.word ? `한 판 최다 (정답: ${bestRoundAtt.word})` : `ROUND #${bestRoundAtt.roundNum || 1} 한 판 최다`)
+        : '-';
 
       const medals = ['🥇', '🥈', '🥉'];
       document.getElementById('rankingListBody').innerHTML = list.length
@@ -2440,7 +2742,60 @@
       document.getElementById('profileModal').classList.remove('hidden');
     }
 
-    let roastTimer = null;
+    function pushRoastCard({ wordText, authorText, scoreText = '', lineText, bgStyle, borderStyle, duration = 2600 }) {
+      const popup = document.getElementById('roastPopup');
+      if (!popup) return;
+      popup.classList.remove('hidden');
+
+      const card = document.createElement('div');
+      card.className = 'fab-pop rounded-2xl px-3.5 py-2.5 text-center shadow-2xl border-2 text-white transition-all duration-200';
+      card.style.background = bgStyle;
+      card.style.borderColor = borderStyle;
+      card.style.textShadow = '0 1px 3px rgba(0,0,0,0.45)';
+
+      const meta = document.createElement('div');
+      meta.className = 'text-xs font-bold text-slate-200';
+      const wSpan = document.createElement('span');
+      wSpan.className = 'text-amber-300 font-extrabold text-sm';
+      wSpan.textContent = wordText;
+      const sep = document.createElement('span');
+      sep.textContent = ' - ';
+      const aSpan = document.createElement('span');
+      aSpan.className = 'text-white font-extrabold';
+      aSpan.textContent = authorText;
+      meta.appendChild(wSpan);
+      meta.appendChild(sep);
+      meta.appendChild(aSpan);
+      if (scoreText) {
+        const sSpan = document.createElement('span');
+        sSpan.className = 'ml-1 text-[11px] text-slate-200/90';
+        sSpan.textContent = scoreText;
+        meta.appendChild(sSpan);
+      }
+
+      const lineDiv = document.createElement('div');
+      lineDiv.className = 'text-sm font-extrabold mt-0.5 tracking-tight text-white';
+      lineDiv.textContent = lineText;
+
+      card.appendChild(meta);
+      card.appendChild(lineDiv);
+
+      // 새 팝업은 맨 위로 추가하고, 기존 팝업은 자연스럽게 아래로 밀어냄 (최대 3개 유지)
+      popup.prepend(card);
+      while (popup.children.length > 3) {
+        popup.lastElementChild.remove();
+      }
+
+      setTimeout(() => {
+        card.style.opacity = '0';
+        card.style.transform = 'translateY(8px) scale(0.96)';
+        setTimeout(() => {
+          card.remove();
+          if (popup.children.length === 0) popup.classList.add('hidden');
+        }, 200);
+      }, duration);
+    }
+
     function triggerGoldfishRoastPopup(word, author) {
       if (state.mode !== 'multi' || state.roundLocked) return;
       const lines = [
@@ -2449,27 +2804,29 @@
         '🐠 아까 친 걸 또 치네 금붕어 등극 ㅋㅋㅋ',
         '🐠 혹시 방금 어항에서 나오셨어요?? ㅋㅋㅋㅋ'
       ];
-      const popup = document.getElementById('roastPopup');
-      const card = document.getElementById('roastCard');
-      document.getElementById('roastWord').textContent = `"${word}" (중복)`;
-      document.getElementById('roastAuthor').textContent = author || '게스트';
-      document.getElementById('roastScore').textContent = '';
-      document.getElementById('roastLine').textContent = lines[Math.floor(Math.random() * lines.length)];
-
-      card.className = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 text-white';
-      card.style.background = 'linear-gradient(135deg, #0284c7 0%, #4338ca 100%)';
-      card.style.borderColor = '#7dd3fc';
-      card.style.textShadow = '0 1px 3px rgba(0,0,0,0.45)';
-      popup.classList.remove('hidden');
-      card.style.animation = 'none';
-      void card.offsetWidth;
-      card.style.animation = '';
-
+      const line = lines[Math.floor(Math.random() * lines.length)];
       playTone(330, 0.09, 'triangle', 0.07, 0);
       playTone(260, 0.14, 'triangle', 0.07, 0.09);
 
-      if (roastTimer) clearTimeout(roastTimer);
-      roastTimer = setTimeout(() => popup.classList.add('hidden'), 2400);
+      if (isMobileCompactView()) {
+        const bar = document.getElementById('lastGuessBar');
+        bar.classList.remove('hidden');
+        document.getElementById('lastGuessWord').textContent = word;
+        document.getElementById('lastGuessAuthor').textContent = author || '게스트';
+        document.getElementById('lastGuessScore').textContent = '중복!';
+        document.getElementById('lastGuessRank').innerHTML = '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-white/25 text-white">🐠 중복</span>';
+        applyLastGuessBarTheme({ bg: 'linear-gradient(135deg, #0284c7 0%, #4338ca 100%)', border: '#7dd3fc', reactText: line });
+        return;
+      }
+
+      pushRoastCard({
+        wordText: `"${word}" (중복)`,
+        authorText: author || '게스트',
+        lineText: line,
+        bgStyle: 'linear-gradient(135deg, #0284c7 0%, #4338ca 100%)',
+        borderStyle: '#7dd3fc',
+        duration: 2600
+      });
     }
 
     function triggerMultiRoastPopup(word, author, score, prevMaxScore) {
@@ -2518,25 +2875,21 @@
         borderStyle = '#fde047';
       }
 
-      const popup = document.getElementById('roastPopup');
-      const card = document.getElementById('roastCard');
-      document.getElementById('roastWord').textContent = `"${word}"`;
-      document.getElementById('roastAuthor').textContent = author;
-      document.getElementById('roastScore').textContent = `(${score.toFixed(1)}점)`;
-      document.getElementById('roastLine').textContent = lines[Math.floor(Math.random() * lines.length)];
+      const chosenLine = lines[Math.floor(Math.random() * lines.length)];
+      if (isMobileCompactView()) {
+        applyLastGuessBarTheme({ bg: bgStyle, border: borderStyle, reactText: chosenLine });
+        return;
+      }
 
-      card.className = 'fab-pop rounded-2xl px-4 py-3 text-center shadow-2xl border-2 text-white';
-      card.style.background = bgStyle;
-      card.style.borderColor = borderStyle;
-      card.style.textShadow = '0 1px 3px rgba(0,0,0,0.45)';
-      popup.classList.remove('hidden');
-      // 재애니메이션 트리거
-      card.style.animation = 'none';
-      void card.offsetWidth;
-      card.style.animation = '';
-
-      if (roastTimer) clearTimeout(roastTimer);
-      roastTimer = setTimeout(() => popup.classList.add('hidden'), 2200);
+      pushRoastCard({
+        wordText: `"${word}"`,
+        authorText: author,
+        scoreText: `(${score.toFixed(1)}점)`,
+        lineText: chosenLine,
+        bgStyle,
+        borderStyle,
+        duration: 2600
+      });
     }
 
     let toastTimer = null;
@@ -2582,6 +2935,10 @@
       document.getElementById('guessForm').addEventListener('submit', e => {
         e.preventDefault();
         const input = document.getElementById('guessInput');
+        if (state.roundLocked) {
+          input.focus();
+          return;
+        }
         submitWord(input.value, null, true, true);
         input.value = '';
         input.focus();
@@ -2656,7 +3013,6 @@
       document.getElementById('fabBuyLength').addEventListener('click', (e) => { e.stopPropagation(); buyHint('length', 2, '📏 글자 수 힌트'); });
       document.getElementById('fabBuyDef').addEventListener('click', (e) => { e.stopPropagation(); buyHint('def', 5, '💡 뜻 힌트'); });
       document.getElementById('fabBuyChosung').addEventListener('click', (e) => { e.stopPropagation(); buyHint('chosung', 10, '🔤 초성 힌트'); });
-      document.getElementById('fabBuyReveal').addEventListener('click', (e) => { e.stopPropagation(); buyRevealChar(); });
 
       // 바깥 클릭 시 플로팅 메뉴/코인 팝업 자동 닫기
       document.addEventListener('click', (e) => {
@@ -2690,9 +3046,54 @@
       document.getElementById('btnCloseAuth').addEventListener('click', () => document.getElementById('authModal').classList.add('hidden'));
       document.getElementById('btnCloseSync').addEventListener('click', () => document.getElementById('syncModal').classList.add('hidden'));
       document.getElementById('btnCloseRules').addEventListener('click', () => document.getElementById('rulesModal').classList.add('hidden'));
+      async function loadAdminUserList() {
+        const listEl = document.getElementById('adminUserList');
+        listEl.innerHTML = '<div class="p-3 text-center text-slate-400">불러오는 중...</div>';
+        let users = [];
+        if (state.syncUrl) {
+          const res = await pushToSyncServer({ type: 'admin_list_users', adminId: state.user.id });
+          if (res && res.ok && Array.isArray(res.users)) {
+            users = res.users;
+          } else {
+            listEl.innerHTML = `<div class="p-3 text-center text-rose-500 font-bold">${(res && res.error) || '목록 조회 실패 (Code.gs 새 버전 배포 확인)'}</div>`;
+            return;
+          }
+        } else {
+          const accs = safeGet('deepmantle_accounts', {});
+          users = Object.entries(accs).map(([id, v]) => ({ id, coins: typeof v.coins === 'number' ? v.coins : 5 }));
+        }
+        if (!users.length) {
+          listEl.innerHTML = '<div class="p-3 text-center text-slate-400">가입된 계정이 없습니다.</div>';
+          return;
+        }
+        users.sort((a, b) => (b.coins - a.coins) || a.id.localeCompare(b.id));
+        listEl.innerHTML = users.map(u => `
+          <button type="button" data-uid="${u.id}" data-ucoins="${u.coins}" class="admin-user-row w-full px-3 py-2 flex items-center justify-between hover:bg-indigo-50 text-left transition-colors">
+            <span class="font-extrabold text-slate-800 truncate">${u.id}${u.registered === false ? ' <span class="text-[10px] font-bold text-slate-400">(로컬)</span>' : ''}</span>
+            <span class="font-extrabold text-amber-700 tabular-nums shrink-0">${Number(u.coins).toLocaleString()} C</span>
+          </button>`).join('');
+        listEl.querySelectorAll('.admin-user-row').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.getElementById('adminCoinUser').value = btn.dataset.uid;
+            document.getElementById('adminCoinAmount').value = btn.dataset.ucoins;
+            listEl.querySelectorAll('.admin-user-row').forEach(b => b.classList.remove('bg-indigo-100'));
+            btn.classList.add('bg-indigo-100');
+          });
+        });
+      }
+
       document.getElementById('menuAdminBtn').addEventListener('click', () => {
         state.leftMenuOpen = false; renderLeftMenuState();
         document.getElementById('adminModal').classList.remove('hidden');
+        loadAdminUserList();
+      });
+      document.getElementById('btnAdminRefreshUsers').addEventListener('click', loadAdminUserList);
+      document.querySelectorAll('.admin-coin-delta').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const input = document.getElementById('adminCoinAmount');
+          const cur = parseInt(input.value, 10) || 0;
+          input.value = String(cur + parseInt(btn.dataset.coinDelta, 10));
+        });
       });
       document.getElementById('btnCloseAdmin').addEventListener('click', () => document.getElementById('adminModal').classList.add('hidden'));
 
@@ -2736,7 +3137,11 @@
 
       document.getElementById('btnAdminClearRank').addEventListener('click', async () => {
         state.multiRecords = [];
+        state.multiAttemptCounts = {};
+        state.maxRoundAttempt = null;
         safeSet('deepmantle_multi_records', []);
+        safeSet('deepmantle_multi_attempts', {});
+        safeSet('deepmantle_max_round_att', null);
         if (state.syncUrl) {
           const res = await pushToSyncServer({ type: 'admin_clear_ranking', adminId: state.user.id });
           if (res && res.ok) showToast('👑 서버 랭킹이 전체 초기화되었습니다!');
@@ -2745,6 +3150,32 @@
           showToast('로컬 랭킹이 초기화되었습니다.');
         }
         document.getElementById('adminModal').classList.add('hidden');
+      });
+
+      document.getElementById('btnAdminSetCoins').addEventListener('click', async () => {
+        const targetId = document.getElementById('adminCoinUser').value.trim();
+        const amount = parseInt(document.getElementById('adminCoinAmount').value, 10);
+        if (!targetId || isNaN(amount) || amount < 0) {
+          return showToast('아이디와 0 이상의 코인 수를 입력해 주세요!');
+        }
+        if (state.syncUrl) {
+          const res = await pushToSyncServer({ type: 'admin_set_coins', adminId: state.user.id, targetId, coins: amount });
+          if (!res || !res.ok) {
+            return showToast((res && res.error) || '서버 코인 설정 실패');
+          }
+        }
+        const accs = safeGet('deepmantle_accounts', {});
+        if (accs[targetId]) {
+          accs[targetId].coins = amount;
+          safeSet('deepmantle_accounts', accs);
+        }
+        if (state.user.loggedIn && state.user.id === targetId) {
+          state.coins = amount;
+          safeSet('deepmantle_coins', amount);
+          renderCoinAndFabUI();
+        }
+        loadAdminUserList();
+        showToast(`💰 ${targetId}님 코인을 ${amount.toLocaleString()}C로 설정했습니다!`);
       });
 
       // 로그인 / 회원가입 탭 전환
@@ -2900,6 +3331,42 @@
     window.addEventListener('DOMContentLoaded', () => {
       bindEvents();
       renderCoinAndFabUI();
+
+      // 우상단 UI 작게/크게 수동 토글 버튼
+      const btnCompact = document.getElementById('btnToggleCompactUI');
+      if (btnCompact) {
+        btnCompact.addEventListener('click', () => {
+          state.compactUI = !state.compactUI;
+          safeSet('deepmantle_compact_ui', state.compactUI ? 'compact' : 'wide');
+          applyCompactUIState();
+          showToast(state.compactUI ? '📱 작은 UI (2열 압축 + 상단 색상 알림)' : '🖥️ 큰 UI (1열 상세 + 중앙 팝업)');
+        });
+      }
+      applyCompactUIState();
+
+      // 모바일 가상 키보드 높이 연동 (visualViewport) — 터치 기기 키보드 올라올 때만 반응
+      const appShell = document.querySelector('.app-shell');
+      const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+      const syncViewportHeight = () => {
+        if (!appShell) return;
+        if (window.visualViewport && isTouchDevice) {
+          const vv = window.visualViewport;
+          appShell.style.height = `${Math.round(vv.height)}px`;
+          const kbOpen = (window.innerHeight - vv.height > 110);
+          appShell.classList.toggle('keyboard-open', kbOpen);
+          if (kbOpen && window.scrollY !== 0) window.scrollTo(0, 0);
+        } else {
+          appShell.style.height = '';
+          appShell.classList.remove('keyboard-open');
+        }
+      };
+      if (window.visualViewport && isTouchDevice) {
+        window.visualViewport.addEventListener('resize', syncViewportHeight);
+        window.visualViewport.addEventListener('scroll', syncViewportHeight);
+      }
+      window.addEventListener('resize', syncViewportHeight);
+      syncViewportHeight();
+
       loadGameData();
     });
   </script>
